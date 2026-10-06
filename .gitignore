@@ -1,0 +1,27 @@
+# 비밀 정보 — 절대 올리지 않음 (예시 파일은 올림)
+.env
+app/.env
+
+# 개인용 AI 안내문
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 로컬 DB (각자 PC의 개발 기록)
+*.db
+*.sqlite3
+
+# 앱 (React Native · Expo)
+app/node_modules/
+app/.expo/
+app/dist/
+
+# 운영체제 · 에디터
+.DS_Store
+Thumbs.db
+.idea/
