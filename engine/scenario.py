@@ -1,24 +1,52 @@
-"""임시 최소 로더 — 읽기만 한다 (양식 검사 없음). 주 담당은 성욱: 검사 포함 버전으로 교체한다."""
+"""시나리오 로더 — 파일을 읽고 plan.md 4-3 양식 규칙 7개를 검사한다.
+
+어긋난 파일이 하나라도 있으면 ScenarioFormatError로 엔진 시작 전에 거부한다.
+"""
 
 import pathlib
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+
+_NODE_KEYS = {
+    "npc_intent",
+    "required_slots",
+    "hints",
+    "fallback_text",
+    "next",
+    "terminal",
+    "curveball",
+}
+_ITEM_KEYS = {"intent", "required_slots", "hints", "fallback_text"}
+_TOP_KEYS = {"scenario", "title", "version", "anchor", "start", "nodes", "slots"}
 
 
-class CurveballItem(BaseModel):
+class ScenarioFormatError(Exception):
+    """시나리오 파일이 4-3 양식 규칙에 어긋날 때."""
+
+    def __init__(self, filename: str, problems: list[str]) -> None:
+        self.filename = filename
+        self.problems = problems
+        super().__init__(f"{filename}: " + " / ".join(problems))
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CurveballItem(_Strict):
     intent: str
     required_slots: list[str]
     hints: list[str]
     fallback_text: str
 
 
-class Curveball(BaseModel):
-    policy: str = "fixed_order"
-    items: list[CurveballItem] = []
+class Curveball(_Strict):
+    policy: str
+    items: list[CurveballItem]
 
 
-class Node(BaseModel):
+class Node(_Strict):
     npc_intent: str
     fallback_text: str
     required_slots: list[str] = []
@@ -28,18 +56,155 @@ class Node(BaseModel):
     curveball: Curveball | None = None
 
 
-class Scenario(BaseModel):
+class Scenario(_Strict):
     scenario: str
     title: str
     version: str
+    anchor: dict | None = None
     start: str
     nodes: dict[str, Node]
-    slots: dict[str, list[str]] = {}
+    slots: dict[str, list[str]]
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _text_list(value: object) -> bool:
+    return isinstance(value, list) and all(_text(v) for v in value)
+
+
+def _check_slot_names(
+    where: str, names: object, slots: dict, problems: list[str]
+) -> None:
+    if not _text_list(names):
+        problems.append(f"{where}: required_slots는 글자 목록이어야 한다")
+        return
+    for name in names:  # 규칙 5
+        if name not in slots:
+            problems.append(f"{where}: required_slots의 '{name}'가 slots에 없다")
+
+
+def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -> None:
+    if not isinstance(cb, dict):
+        problems.append(f"{where}: curveball은 매핑이어야 한다")
+        return
+    if cb.get("policy") != "fixed_order":  # 규칙 7
+        problems.append(f"{where}: curveball.policy는 1차에서 fixed_order만 허용한다")
+    items = cb.get("items")
+    if not isinstance(items, list) or not items:
+        problems.append(f"{where}: curveball.items는 1개 이상의 목록이어야 한다")
+        return
+    for i, item in enumerate(items):
+        w = f"{where}.curveball.items[{i}]"
+        if not isinstance(item, dict):
+            problems.append(f"{w}: 매핑이어야 한다")
+            continue
+        for key in sorted(set(item) - _ITEM_KEYS):
+            problems.append(f"{w}: 알 수 없는 키 '{key}'")
+        for key in ("intent", "fallback_text"):  # 규칙 6
+            if not _text(item.get(key)):
+                problems.append(f"{w}: {key}가 없다")
+        # 임시 (문서 빈칸): hints 최소 1개는 4-3에 명시되지 않았지만, 비면 힌트를 줄 수 없다
+        if not _text_list(item.get("hints")) or not item.get("hints"):
+            problems.append(f"{w}: hints는 1개 이상이어야 한다")
+        if "required_slots" not in item:
+            problems.append(f"{w}: required_slots가 없다")
+        else:
+            _check_slot_names(w, item["required_slots"], slots, problems)
+
+
+def _check_node(
+    node_id: str, node: object, nodes: dict, slots: dict, problems: list[str]
+) -> None:
+    where = f"nodes.{node_id}"
+    if not isinstance(node, dict):
+        problems.append(f"{where}: 매핑이어야 한다")
+        return
+    for key in sorted(set(node) - _NODE_KEYS):
+        problems.append(f"{where}: 알 수 없는 키 '{key}'")
+    for key in ("npc_intent", "fallback_text"):  # 규칙 2
+        if not _text(node.get(key)):
+            problems.append(f"{where}: {key}가 없다")
+    if node.get("terminal") is True:  # 규칙 3 (종료 장면)
+        if "next" in node:
+            problems.append(f"{where}: 종료 장면에는 next가 없어야 한다")
+    else:  # 규칙 3 (그 외 장면)
+        if "required_slots" not in node:
+            problems.append(f"{where}: required_slots가 없다")
+        else:
+            _check_slot_names(where, node["required_slots"], slots, problems)
+        if not _text_list(node.get("hints")) or not node.get("hints"):
+            problems.append(f"{where}: hints는 1개 이상이어야 한다")
+        nxt = node.get("next")
+        if not _text(nxt):
+            problems.append(f"{where}: next가 없다")
+        elif nxt not in nodes:  # 규칙 4
+            problems.append(f"{where}: next '{nxt}'가 nodes에 없다")
+    if "curveball" in node:
+        _check_curveball(where, node["curveball"], slots, problems)
+
+
+def _check_reaches_terminal(start: str, nodes: dict, problems: list[str]) -> None:
+    """규칙 4: start에서 next를 따라가면 종료 장면에 도달해야 한다."""
+    seen: set[str] = set()
+    current = start
+    while current in nodes and current not in seen:
+        seen.add(current)
+        node = nodes[current]
+        if isinstance(node, dict) and node.get("terminal") is True:
+            return
+        current = node.get("next") if isinstance(node, dict) else None
+    problems.append(f"start '{start}'에서 종료 장면에 도달하지 못한다 (끊김 또는 순환)")
+
+
+def validate_scenario(data: object, stem: str) -> list[str]:
+    """원본 데이터가 4-3 양식 규칙을 지키는지 검사하고, 어긋난 점 목록을 돌려준다."""
+    if not isinstance(data, dict):
+        return ["최상위가 매핑이 아니다"]
+    problems: list[str] = []
+    for key in sorted(set(data) - _TOP_KEYS):
+        problems.append(f"알 수 없는 키 '{key}'")
+    if data.get("scenario") != stem:  # 규칙 1
+        problems.append(
+            f"scenario 값 '{data.get('scenario')}'가 파일 이름 '{stem}'과 다르다"
+        )
+    if not _text(data.get("title")):
+        problems.append("title이 없다")
+    if not isinstance(data.get("version"), str):
+        problems.append('version은 따옴표로 감싼 문자열이어야 한다 (예: "0.1")')
+    slots = data.get("slots")
+    if not isinstance(slots, dict) or not all(
+        _text_list(v) and v for v in slots.values()
+    ):
+        problems.append("slots는 {이름: 표현 목록(1개 이상)} 이어야 한다")
+        slots = {}
+    nodes = data.get("nodes")
+    if not isinstance(nodes, dict) or not nodes:
+        problems.append("nodes가 없다")
+        return problems
+    start = data.get("start")
+    if start not in nodes:  # 규칙 4
+        problems.append(f"start '{start}'가 nodes에 없다")
+    for node_id, node in nodes.items():
+        _check_node(node_id, node, nodes, slots, problems)
+    if start in nodes and not problems:
+        _check_reaches_terminal(start, nodes, problems)
+    return problems
 
 
 def load_scenarios(scenarios_dir: str) -> dict[str, Scenario]:
+    """폴더의 모든 *.yaml을 읽는다. 하나라도 양식에 어긋나면 ScenarioFormatError."""
     result: dict[str, Scenario] = {}
     for path in sorted(pathlib.Path(scenarios_dir).glob("*.yaml")):
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise ScenarioFormatError(
+                path.name, [f"YAML을 읽을 수 없다: {exc}"]
+            ) from exc
+        problems = validate_scenario(data, path.stem)
+        if problems:
+            raise ScenarioFormatError(path.name, problems)
         result[path.stem] = Scenario(**data)
     return result
