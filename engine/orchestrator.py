@@ -4,8 +4,10 @@
 """
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from engine.contract import (
     ClientTimestamps,
@@ -16,6 +18,8 @@ from engine.contract import (
     StartResult,
     TurnResult,
 )
+from engine.db import TurnEvent
+from engine.recorder import Recorder
 from engine.scenario import Scenario
 from engine.scoring.base import Scorer
 from engine.scoring.rule import RuleScorer
@@ -33,10 +37,22 @@ class Question:
     fallback_text: str
 
 
+class Said(NamedTuple):
+    """직원이 한 말과 그 출처 (기록용)."""
+
+    text: str
+    used_fallback: bool
+    prompt_version: str  # 미리 쓴 대사만 썼으면 fallback
+    model_name: str  # LLM 미사용 시 none
+
+
 @dataclass
 class _Session:
     scenario: Scenario
+    scenario_id: str
     node_id: str
+    participant_code: str | None = None
+    turn_index: int = 0
     phase: str = "main"  # main | curveball
     curveball_index: int = 0
     retry_count: int = 0
@@ -49,9 +65,11 @@ class Orchestrator:
         self,
         scenarios: dict[str, Scenario],
         scorer: Scorer | None = None,
+        recorder: Recorder | None = None,
     ) -> None:
         self._scenarios = scenarios
         self._scorer: Scorer = scorer if scorer is not None else RuleScorer()
+        self._recorder = recorder
         self._sessions: dict[str, _Session] = {}
 
     def list_scenarios(self) -> list[ScenarioInfo]:
@@ -68,17 +86,21 @@ class Orchestrator:
         scenario = self._scenarios.get(scenario_id)
         if scenario is None:
             raise ScenarioNotFound(scenario_id)
-        session = _Session(scenario=scenario, node_id=scenario.start)
+        session = _Session(
+            scenario=scenario,
+            scenario_id=scenario_id,
+            node_id=scenario.start,
+            participant_code=participant_code,
+        )
         session_id = str(uuid.uuid4())
         self._sessions[session_id] = session
-        npc_text, used_fallback = self._say(
-            session, is_retry=False, last_user_text=None
-        )
+        said = self._say(session, is_retry=False, last_user_text=None)
+        # start는 기록을 남기지 않는다. 기록은 사용자 발화가 있는 turn부터 (plan.md 4-4)
         return StartResult(
             session_id=session_id,
             node_id=session.node_id,
-            npc_text=npc_text,
-            used_fallback=used_fallback,
+            npc_text=said.text,
+            used_fallback=said.used_fallback,
         )
 
     def turn(
@@ -90,7 +112,10 @@ class Orchestrator:
         if session.finished:
             raise SessionFinished(session_id)
 
+        started = time.monotonic()
         question = self._question(session)
+        graded_node_id = session.node_id  # 기록의 node_id는 채점한 장면
+        curveball_intent = question.intent if session.phase == "curveball" else None
         # plan.md 4-4: 빈 발화·공백만 있는 발화는 채점하지 않고 실패로 본다
         result = self._scorer.score(
             question.required_slots, session.scenario.slots, user_text
@@ -109,24 +134,58 @@ class Orchestrator:
             if session.hint_level > 0:
                 hint = question.hints[session.hint_level - 1]
 
-        npc_text, used_fallback = self._say(
-            session, is_retry=not passed, last_user_text=user_text
+        said = self._say(session, is_retry=not passed, last_user_text=user_text)
+        self._record(
+            session,
+            TurnEvent(
+                session_id=session_id,
+                participant_code=session.participant_code,
+                turn_index=session.turn_index,
+                scenario_id=session.scenario_id,
+                scenario_version=session.scenario.version,
+                node_id=graded_node_id,
+                curveball_intent=curveball_intent,
+                user_text=user_text,
+                npc_text=said.text,
+                used_fallback=said.used_fallback,
+                passed=passed,
+                filled_slots=result.filled_slots if user_text.strip() else [],
+                scorer_used=self._scorer.name,
+                hint_level=session.hint_level,
+                retry_count=session.retry_count,
+                client_npc_output_end=client_ts.npc_output_end if client_ts else None,
+                client_user_input_start=client_ts.user_input_start
+                if client_ts
+                else None,
+                prompt_version=said.prompt_version,
+                model_name=said.model_name,
+                latency_ms=int((time.monotonic() - started) * 1000),
+            ),
         )
         return TurnResult(
             node_id=session.node_id,
-            npc_text=npc_text,
+            npc_text=said.text,
             passed=passed,
             hint=hint,
             retry_count=session.retry_count,
             finished=session.finished,
-            used_fallback=used_fallback,
+            used_fallback=said.used_fallback,
         )
+
+    def _record(self, session: _Session, event: TurnEvent) -> None:
+        session.turn_index += 1
+        if self._recorder is None:
+            return
+        try:
+            self._recorder.record(event)
+        except Exception:  # 기록이 실패해도 대화는 계속한다 (plan.md 4-6)
+            logger.exception("기록기 호출 실패 — 대화는 계속한다")
 
     def _say(
         self, session: _Session, is_retry: bool, last_user_text: str | None
-    ) -> tuple[str, bool]:
-        """(직원 대사, 미리 쓴 대사를 썼는가)를 돌려준다. 임시: AI 대사 생성 전이라 항상 미리 쓴 대사."""
-        return self._question(session).fallback_text, True
+    ) -> Said:
+        """직원 대사를 만든다. 임시: AI 대사 생성 전이라 항상 미리 쓴 대사."""
+        return Said(self._question(session).fallback_text, True, "fallback", "none")
 
     def _question(self, session: _Session) -> Question:
         node = session.scenario.nodes[session.node_id]

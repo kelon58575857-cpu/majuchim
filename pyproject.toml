@@ -6,6 +6,7 @@ dependencies = [
     "kiwipiepy>=0.24.0",
     "pydantic>=2.13.5",
     "pyyaml",
+    "sqlmodel>=0.0.48",
 ]
 
 [dependency-groups]

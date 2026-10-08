@@ -1,0 +1,60 @@
+"""DB 연결 · 테이블 모델 (plan.md 4-6, 7-4 DB 규칙).
+
+DB는 SQLModel로만 접근한다. 시간은 UTC, 시간대 포함. JSON 칸은 저장하고 읽기만 한다.
+1차는 SQLite, 12월 1주 Supabase(Postgres) 전환 때는 DATABASE_URL만 바꾼다.
+"""
+
+import datetime as dt
+import os
+
+from sqlalchemy import JSON, Column, DateTime
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Field, SQLModel, create_engine
+
+DEFAULT_DATABASE_URL = "sqlite:///./majuchim.db"
+
+
+class TurnEvent(SQLModel, table=True):
+    """턴 하나의 기록 (plan.md 4-6). 칸을 빼거나 이름을 바꾸려면 8장 절차를 거친다."""
+
+    __tablename__ = "turn_event"
+
+    id: int | None = Field(default=None, primary_key=True)
+    session_id: str
+    participant_code: str | None = None  # 시범 사용 참여자 익명 코드 (개발 중 null)
+    turn_index: int  # 세션 안 순번 (0부터)
+    scenario_id: str
+    scenario_version: str
+    node_id: str  # 이번 턴에서 채점한 장면
+    curveball_intent: str | None = None  # 채점한 질문이 돌발질문이면 그 의도
+    user_text: str
+    npc_text: str  # 사용자에게 실제로 나간 대사
+    used_fallback: bool
+    passed: bool
+    filled_slots: list[str] = Field(sa_column=Column(JSON, nullable=False))
+    scorer_used: str  # rule (12월부터 ai 추가)
+    hint_level: int
+    retry_count: int
+    client_npc_output_end: int | None = None  # 앱이 보낸 시각 (ms)
+    client_user_input_start: int | None = None
+    prompt_version: str  # 예: npc_v1 (미리 쓴 대사만 썼으면 fallback)
+    model_name: str  # LLM 모델 이름 (LLM 미사용 시 none)
+    latency_ms: int  # 엔진 처리 시간 (LLM 대기 포함 — 임시 해석, 문서 빈칸)
+    created_at: dt.datetime = Field(
+        default_factory=lambda: dt.datetime.now(dt.UTC),
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
+def make_engine(url: str | None = None):
+    """DB 엔진을 만들고 테이블이 없으면 만든다. url이 없으면 환경 변수 DATABASE_URL을 쓴다."""
+    url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+    kwargs: dict = {}
+    if url.startswith("sqlite"):
+        # FastAPI는 요청마다 다른 스레드에서 같은 DB를 본다. 메모리 DB는 연결을 하나로 고정한다.
+        kwargs["connect_args"] = {"check_same_thread": False}
+        if url in ("sqlite://", "sqlite:///:memory:"):
+            kwargs["poolclass"] = StaticPool
+    engine = create_engine(url, **kwargs)
+    SQLModel.metadata.create_all(engine)
+    return engine
