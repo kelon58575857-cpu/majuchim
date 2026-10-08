@@ -1,9 +1,9 @@
-# 마주침 — 개발팀 작업 기준 (plan.md · v1.2)
+# 마주침 — 개발팀 작업 기준 (plan.md · v1.3)
 
 > **이 문서는 개발 담당 3명(성욱 · 예원 · 가연)의 단일 작업 기준입니다.**
 > 각자 쓰는 AI 어시스턴트는 `CLAUDE.md`를 통해 이 문서를 자동으로 읽고 작업을 시작합니다. 사람도 AI도 이 문서를 기준으로 같은 그림을 보고 일합니다.
 >
-> - 기준일: 2026-10-06
+> - 기준일: 2026-10-07
 > - 파일 위치: 저장소 루트의 `plan.md`. **이 파일 하나만 기준으로 삼는다.** 다른 곳에 복사본을 두고 고치지 않는다.
 > - 문서 관리: 김성욱 (구조 조율 담당)
 > - 이 문서의 내용을 바꿀 때는 [8장 약속 변경 절차](#8-약속-변경-절차)를 따릅니다.
@@ -176,40 +176,68 @@
 
 **모듈은 서로를 모르고, 약속만 안다.** 약속(4-1 ~ 4-3, 4-6)과 동작 규칙(4-4, 4-5)은 [8장 절차](#8-약속-변경-절차) 없이 바꾸지 않는다.
 
-현재 버전: **약속 v0** (10월 2주 확정 예정)
+현재 버전: **약속 v0** (2026-10-08 확정, 결정 기록 `docs/decisions/ADR-001-contract-v0-gaps.md`)
 
 ### 4-1. 엔진 함수 약속 — `engine/contract.py`, `engine/__init__.py`
 
 ```python
 # engine/contract.py
 from typing import Protocol
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict, StrictInt
+
+
+class ScenarioInfo(BaseModel):
+    scenario_id: str  # 시나리오 ID (파일 이름과 같음)
+    title: str  # 앱 목록에 보여줄 제목
+
+
+class ClientTimestamps(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # 모르는 키는 거부 (API: 422)
+
+    npc_output_end: StrictInt | None = None  # 직원 대사 표시가 끝난 시각 (ms)
+    user_input_start: StrictInt | None = None  # 사용자가 입력을 시작한 시각 (ms)
 
 
 class StartResult(BaseModel):
-    session_id: str          # 엔진이 만든 세션 ID (uuid4 문자열)
-    node_id: str             # 시작 장면 ID
-    npc_text: str            # 직원의 첫 대사
+    session_id: str  # 엔진이 만든 세션 ID (uuid4 문자열)
+    node_id: str  # 시작 장면 ID
+    npc_text: str  # 직원의 첫 대사
+    used_fallback: bool  # 미리 쓴 대사로 대체했는가 (화면 표시 X)
 
 
 class TurnResult(BaseModel):
-    node_id: str             # 다음에 사용자가 답해야 할 장면 ID (이번 턴 처리 후 위치)
-    npc_text: str            # 직원 대사. 힌트 내용을 포함하지 않는다 (4-4 참고)
-    passed: bool             # 이번 발화가 현재 질문의 꼭 말해야 할 정보를 모두 채웠는가
-    hint: str | None         # 앱이 직원 대사와 따로 보여줄 도움말 (통과 시 None)
-    retry_count: int         # 현재 질문에서 실패한 횟수 (통과하면 0으로 초기화)
-    finished: bool           # 시나리오 종료 여부
+    node_id: str  # 다음에 사용자가 답해야 할 장면 ID (이번 턴 처리 후 위치)
+    npc_text: str  # 직원 대사. 힌트 내용을 포함하지 않는다 (4-4 참고)
+    passed: bool  # 이번 발화가 현재 질문의 꼭 말해야 할 정보를 모두 채웠는가
+    hint: str | None  # 앱이 직원 대사와 따로 보여줄 도움말 (통과 시 None)
+    retry_count: int  # 현재 질문에서 실패한 횟수 (통과하면 0으로 초기화)
+    finished: bool  # 시나리오 종료 여부
+    used_fallback: bool  # 미리 쓴 대사로 대체했는가 (화면 표시 X)
 
 
 class ScenarioNotFound(Exception): ...
+
+
 class SessionNotFound(Exception): ...
+
+
 class SessionFinished(Exception): ...
 
 
 class DialogueEngine(Protocol):
-    def start(self, scenario_id: str, participant_code: str | None = None) -> StartResult: ...
-    def turn(self, session_id: str, user_text: str,
-             client_ts: dict | None = None) -> TurnResult: ...
+    def list_scenarios(self) -> list[ScenarioInfo]: ...
+
+    def start(
+        self, scenario_id: str, participant_code: str | None = None
+    ) -> StartResult: ...
+
+    def turn(
+        self,
+        session_id: str,
+        user_text: str,
+        client_ts: ClientTimestamps | None = None,
+    ) -> TurnResult: ...
 ```
 
 ```python
@@ -221,6 +249,7 @@ def build_engine(scenarios_dir: str = "scenarios") -> "DialogueEngine": ...
 - 1차에서 세션 상태는 **메모리(dict)에 보관**한다. 서버를 재시작하면 세션은 사라지고 턴 기록은 DB에 남는다.
 - 세션이 메모리에 있으므로 **서버는 워커 1개로 실행한다.** 워커가 여러 개면 요청마다 다른 메모리를 봐서 세션이 사라진다.
 - `participant_code`는 시범 사용 때 참여자를 구분하는 익명 코드다. 개발 중에는 `None`.
+- `list_scenarios()`의 동작 규칙은 4-4, `ClientTimestamps`의 값 규칙은 4-2를 따른다.
 
 ### 4-2. HTTP 약속 — 앱 ↔ 서버 API
 
@@ -229,7 +258,7 @@ def build_engine(scenarios_dir: str = "scenarios") -> "DialogueEngine": ...
 | 메서드 | 경로 | 요청 본문 | 성공 응답 | 실패 응답 |
 |---|---|---|---|---|
 | GET | `/health` | — | `{"status": "ok"}` | — |
-| GET | `/scenarios` | — | `[{"scenario_id": "...", "title": "..."}]` | — |
+| GET | `/scenarios` | — | `[{"scenario_id": "...", "title": "..."}]` (엔진 `list_scenarios()` 결과 그대로) | — |
 | POST | `/sessions` | `{"scenario_id": "...", "participant_code": null}` | 200 + `StartResult` | 404 `{"detail": "scenario_not_found"}` |
 | POST | `/sessions/{session_id}/turns` | 아래 참조 | 200 + `TurnResult` | 404 `{"detail": "session_not_found"}` · 409 `{"detail": "session_finished"}` · 422 |
 
@@ -247,11 +276,13 @@ def build_engine(scenarios_dir: str = "scenarios") -> "DialogueEngine": ...
 
 - `participant_code`, `client_ts`는 생략하거나 `null`로 보내도 된다.
 - `client_ts`의 두 값은 **밀리초 단위 epoch 정수 또는 null**. 앱이 측정하고, 콘솔은 null.
+  - **정수만 받는다.** 소수(`1.5`)나 문자열(`"123"`)이 오면 422. 앱은 `Date.now()` 값을 그대로 보낸다. `performance.now()`는 기준 시각이 다르고 소수가 나오므로 쓰지 않는다.
+  - **정해진 두 키 말고 다른 키가 오면 422.** `npcOutputEnd`처럼 이름이 다르면 조용히 버려지지 않고 바로 오류로 드러난다.
   - `npc_output_end`: 직원 대사가 화면에 다 표시된 시각 (음성 단계에서는 음성 재생이 끝난 시각)
   - `user_input_start`: 사용자가 입력을 시작한 시각
   - **반응 시간 = `user_input_start - npc_output_end`.** 두 값 모두 기기 시각이라 차이만 의미가 있다. 서버 시각과 비교하지 않는다.
 - 422(형식 오류)는 FastAPI 기본 형식이라 `detail`이 문자열이 아니라 목록이다. 앱은 422를 "입력 형식 오류"로 한 번에 처리한다.
-- 응답의 `passed` · `retry_count`는 앱이 **진행 제어와 기록에만** 쓰고 화면에 표시하지 않는다 (P6).
+- 응답의 `passed` · `retry_count` · `used_fallback`은 앱이 **진행 제어와 기록에만** 쓰고 화면에 표시하지 않는다 (P6).
 - 음성 대화용 경로(`/voice-turns`)는 **아직 약속에 없다.**
 
 ### 4-3. 시나리오 파일 양식 — `scenarios/*.yaml`
@@ -338,17 +369,25 @@ slots:                                        # 정답으로 인정할 표현 �
 
 **"현재 질문"이란** `phase`가 `main`이면 장면의 `npc_intent`와 `required_slots`, `curveball`이면 `items[curveball_index]`의 `intent`와 `required_slots`를 말한다.
 
+#### `list_scenarios()`
+
+1. 시나리오 폴더에서 양식 검사를 통과한 시나리오의 `scenario_id` · `title`을 돌려준다.
+2. 파일 이름이 `_`로 시작하는 시나리오(예: `_dummy.yaml`)는 **목록에서 뺀다.** 단, `start("_dummy")`처럼 ID로 직접 시작하는 것은 허용한다 (완료 기준 8 확인용).
+3. 순서는 **`scenario_id` 오름차순**. 실행할 때마다 같은 순서가 나와야 한다.
+
 #### `start(scenario_id, participant_code)`
 
 1. 시나리오가 없으면 `ScenarioNotFound`
 2. 상태 초기화: `node_id = start`, `phase = main`, 나머지 0 · false
-3. 시작 장면 의도로 직원 대사 생성 (4-5) → `StartResult` 반환
+3. 시작 장면 의도로 직원 대사 생성 (4-5) → `StartResult` 반환. 미리 쓴 대사를 썼으면 `used_fallback = true`
 4. `start`는 기록을 남기지 않는다. 기록은 사용자 발화가 있는 `turn`부터 남긴다.
 
 #### `turn(session_id, user_text, client_ts)` — 한 턴 처리 순서
 
 1. 세션이 없으면 `SessionNotFound`, 이미 끝났으면 `SessionFinished`
 2. 규칙 채점기로 **현재 질문**의 `required_slots`를 채웠는지 판정 (아래 정답 판정 규칙)
+   - `user_text`가 **비었거나 공백만 있으면 채점하지 않고 실패로 본다** (4번으로). 아무 말도 못 한 것은 "뭐라고 할지 모르겠다"는 신호라 힌트로 돕는다. 음성 단계에서 말이 없을 때도 같은 규칙을 쓴다.
+   - 이 규칙은 엔진에서 처리한다. API에서 422로 막지 않는다 (콘솔 경로와 동작이 같아야 함, 동일성 테스트).
 3. **통과한 경우** — `retry_count = 0`, `hint_level = 0`, `hint = None` 후 다음 위치로 이동
    - `phase = main`이고 장면에 돌발질문이 있으면 → `phase = curveball`, `curveball_index = 0`
    - `phase = curveball`이고 남은 돌발질문이 있으면 → `curveball_index + 1`
@@ -362,6 +401,7 @@ slots:                                        # 정답으로 인정할 표현 �
    - 통과 → 새 위치의 의도(다음 장면 · 다음 돌발질문 · 종료 인사)
    - 실패 → 현재 질문의 의도를 **다시 묻는 대사**
    - 직원 대사에는 힌트 내용을 넣지 않는다. 힌트는 `hint` 필드로만 따로 나간다.
+   - 미리 쓴 대사를 썼으면 결과의 `used_fallback = true` (기록의 `used_fallback`과 같은 값)
 6. 기록기에 저장 (4-6) — 기록의 `node_id`는 **채점한 장면**, `curveball_intent`는 채점한 질문이 돌발질문이면 그 의도
 7. `TurnResult` 반환 — `node_id`는 **다음에 답해야 할 장면**
 
@@ -681,7 +721,7 @@ uv run ruff check . && uv run ruff format .
 |---|---|
 | `npc_text` | 직원 말풍선 |
 | `hint` | 직원 말풍선과 **구분된 도움말** (예: 아래쪽 카드). 직원이 말하는 것처럼 보이면 안 됨 |
-| `passed` · `retry_count` | **표시하지 않음** (P6). 진행 제어 · 기록에만 사용 |
+| `passed` · `retry_count` · `used_fallback` | **표시하지 않음** (P6). 진행 제어 · 기록에만 사용 |
 | `finished = true` | 마침 화면 — 격려 문구, 점수 없음 |
 
 **쉬운 화면 원칙**
@@ -695,7 +735,7 @@ uv run ruff check . && uv run ruff format .
 - 앱은 **DB(Supabase)에 직접 연결하지 않는다.** 데이터는 서버 API로만 받는다.
 - `types.ts`는 4-2와 글자 하나까지 같게 유지한다.
 - `fakeClient.ts`와 `client.ts`는 같은 함수 모양을 가지고, `EXPO_PUBLIC_API_URL` 유무 같은 설정 하나로 바꿔 쓴다.
-- `client_ts` 두 시각을 측정해 보낸다 (4-2).
+- `client_ts` 두 시각을 측정해 보낸다 (4-2). 값은 `Date.now()` 정수, 키 이름은 `npc_output_end` · `user_input_start` 그대로.
 
 ---
 
@@ -1087,6 +1127,8 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 | 설계 검토회 | 아키텍처 평가 | 품질 목표 대비 구조 점검 회의 |
 | 범위 동결 | scope freeze | 1차 목표까지 범위를 늘리지 않는 규칙 (2-4) |
 | 문서 빈칸 | doc gap | 이 문서에 정해지지 않은 동작 |
+| 시나리오 목록 | `list_scenarios()`, `ScenarioInfo` | 앱이 고를 수 있는 시나리오 목록 (`_` 시작 파일 제외) |
+| 앱 측정 시각 | `client_ts`, `ClientTimestamps` | 앱이 보내는 직원 대사 끝 · 입력 시작 시각 (ms 정수) |
 | 작업 기준 | `plan.md` | 이 문서. 저장소 루트에 두는 단일 기준 |
 | AI 안내문 | `CLAUDE.md`, `CLAUDE.local.md` | AI 도구가 자동으로 읽는 파일. 공용은 이 문서를 불러오고, 개인용은 사용자가 누구인지 알려줌 |
 | 무시 목록 | `.gitignore` | Git이 추적하지 않을 파일 목록 (7-6) |
@@ -1101,3 +1143,4 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 | v1.0 | 2026-10-02 | 최초 작성. 1차 목표를 글자 대화 엔진으로 확정, 음성은 1차 이후로 이동. B안 역할 확정 | 성욱 |
 | v1.1 | 2026-10-02 | **동작 규칙(4-4) 신설**: 한 턴 처리 순서, 돌발질문 규칙, 힌트 소진 임시 규칙, 정답 판정 규칙(정규화 · 부정 처리). **AI 대사 · 안전장치 규칙(4-5) 신설**: 입력 · 출력, 2.5초 제한, 검사 6종. 직원 대사와 힌트 분리(D14). `build_engine()` · 동일성 테스트 · 적합성 테스트 ③ 추가, 적합성 테스트를 구문 분석 방식으로 변경. 돌발질문 항목에 `hints` 추가, 시나리오 양식 규칙 7개로 확장. 기록 구조에 `participant_code` 추가, 시간 UTC 명시, 기록 실패 시 대화 계속. 채점 연습 데이터 형식(4-7) 신설. DB 결정 변경(D8: 12월 1주 Supabase 전환) 및 DB 규칙 5개 추가. 범위 동결 규칙(2-4), 완료 기준 확인 방식(자동 · 수동) 추가. 실행 방법 · 앱 접속 주소(5-3) 추가. 인계 일정표(6-3) 추가. 위험 R7(예원 일정) · R8(문서 빈칸) 추가. 10월 4주 마일스톤과 앱 일정 불일치 수정. 품질 목표를 2장으로 이동. 범위 밖에 시나리오 분기 · 위기 발화 감지 추가 | 성욱 |
 | v1.2 | 2026-10-06 | 문서를 저장소 루트 `plan.md`로 이동(`docs/team-guide.md` 삭제). AI 안내문 `CLAUDE.md` · `CLAUDE.local.md` 추가, 0장 규칙 2에 반영. 7-6에 `.gitignore` 내용 · 반드시 커밋할 파일 · 사고 대응 추가. 5-2 폴더 구조에 `plan.md` · `CLAUDE.md` · `.gitignore` · 버전 잠금 파일 추가. 6-5 첫 커밋 규칙, 9-3 체크리스트 8번, 용어 4개 추가 | 성욱 |
+| v1.3 | 2026-10-07 | **약속 v0 확정** (ADR-001). 엔진 함수 약속에 `list_scenarios()` · `ScenarioInfo` 추가 (`_` 시작 파일 목록 제외, `scenario_id` 오름차순). `client_ts`를 `ClientTimestamps` 모델로 (모르는 키 · 소수 · 문자열은 422, 앱은 `Date.now()`). `StartResult` · `TurnResult`에 `used_fallback` 추가 (화면 표시 안 함). 빈 발화는 엔진에서 실패로 처리. 4-1 코드를 ruff 포맷 모양으로 정리. 용어 2개 추가 | 성욱 (승인: 예원, 확인: 가연) |
