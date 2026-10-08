@@ -5,6 +5,7 @@ DB는 SQLModel로만 접근한다. 시간은 UTC, 시간대 포함. JSON 칸은 
 """
 
 import datetime as dt
+import json
 import os
 
 from sqlalchemy import JSON, Column, DateTime
@@ -49,7 +50,8 @@ class TurnEvent(SQLModel, table=True):
 def make_engine(url: str | None = None):
     """DB 엔진을 만들고 테이블이 없으면 만든다. url이 없으면 환경 변수 DATABASE_URL을 쓴다."""
     url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
-    kwargs: dict = {}
+    # 한글을 \uXXXX로 바꾸지 않고 읽을 수 있게 저장한다
+    kwargs: dict = {"json_serializer": lambda obj: json.dumps(obj, ensure_ascii=False)}
     if url.startswith("sqlite"):
         # FastAPI는 요청마다 다른 스레드에서 같은 DB를 본다. 메모리 DB는 연결을 하나로 고정한다.
         kwargs["connect_args"] = {"check_same_thread": False}

@@ -42,6 +42,9 @@ class RuleScorer:
         self._negations = set(cfg["negation_words"])
         self._refusals = set(cfg["refusal_words"])
         self._window = int(cfg["negation_window"])
+        _tokens(
+            "준비"
+        )  # 형태소 분석기 모델을 미리 불러와 첫 턴이 느려지지 않게 한다 (응답 시간)
 
     def score(
         self, required_slots: list[str], slots: dict[str, list[str]], user_text: str
