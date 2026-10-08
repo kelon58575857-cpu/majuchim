@@ -1,0 +1,118 @@
+import pathlib
+
+import pytest
+import yaml
+
+from engine.scoring.base import ScoreResult
+from engine.scoring.rule import RuleScorer
+
+SLOTS = yaml.safe_load(
+    pathlib.Path("scenarios/community_center_certificate.yaml").read_text(
+        encoding="utf-8"
+    )
+)["slots"]
+scorer = RuleScorer()
+
+
+def passed(required, text, slots=SLOTS, s=scorer):
+    return s.score(required, slots, text).passed
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "등본이요",
+        "등본 좀",
+        "주민등록등본",
+        "주민등록 등본",
+        "주민등록등본 떼러 왔어요",
+        "주소 나오는 서류요",
+    ],
+)
+def test_document_expressions_pass(text):
+    assert passed(["서류종류"], text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "신분증 없어요",
+        "신분증은 없어요",
+        "신분증 안 가져왔어요",
+        "신분증 못 가져왔어요",
+    ],
+)
+def test_negation_right_after_the_expression_invalidates_it(text):
+    assert not passed(["신분증제시"], text)
+
+
+def test_negation_with_particle_in_between_is_still_caught():
+    # 신분증 + 은(조사) + 없 — 조사를 건너뛰어야 "바로 뒤"를 잡는다
+    assert not passed(["신분증제시"], "신분증은 없어요")
+
+
+def test_malgo_means_not_that_one():
+    assert not passed(["서류종류"], "등본 말고요")
+    assert not passed(["서류종류"], "등본 말고 초본이요")
+
+
+@pytest.mark.parametrize(
+    "text", ["아니요", "빼주세요", "빼고요", "괜찮아요", "네 괜찮아요"]
+)
+def test_refusal_expressions_are_exempt_from_negation(text):
+    # 정답 표현 자체가 거절 · 제외를 뜻하는 경우 (4-4 예외)
+    assert passed(["포함여부"], text) or passed(["수락거절"], text)
+
+
+def test_quantity_and_other_slots():
+    assert passed(["수량"], "한 통이요")
+    assert passed(["수량"], "1통이요")
+    assert passed(["신분증제시"], "여기 있어요")
+    assert passed(["신분증제시"], "여기요")
+    assert passed(["수락거절"], "그냥 여기서 할게요")
+    assert not passed(["수량"], "음")
+    assert not passed(["서류종류"], "한 통이요")  # 다른 정보만 말함
+
+
+def test_all_required_slots_must_be_filled():
+    both = ["서류종류", "수량"]
+    assert passed(both, "등본 한 통이요")
+    r = scorer.score(both, SLOTS, "등본이요")
+    assert (r.passed, r.filled_slots) == (False, ["서류종류"])
+
+
+def test_blank_never_passes_and_result_shape():
+    for text in ("", "   "):
+        r = scorer.score(["서류종류"], SLOTS, text)
+        assert (r.passed, r.filled_slots, r.uncertain) == (False, [], False)
+    assert isinstance(scorer.score(["수량"], SLOTS, "한 통"), ScoreResult)
+
+
+def test_same_input_always_same_result():
+    results = {
+        scorer.score(["서류종류"], SLOTS, "등본 말고요").model_dump_json()
+        for _ in range(10)
+    }
+    assert len(results) == 1
+
+
+def test_negation_window_is_configurable(tmp_path):
+    cfg = yaml.safe_load(pathlib.Path("config/scorer.yaml").read_text(encoding="utf-8"))
+    text = "신분증 가져오지 않았어요"
+    assert passed(
+        ["신분증제시"], text
+    )  # 기본(바로 뒤): 가져오가 먼저라 못 잡음 — 알려진 한계
+    cfg["negation_window"] = 2
+    path = tmp_path / "scorer.yaml"
+    path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    assert not passed(["신분증제시"], text, s=RuleScorer(str(path)))
+
+
+def test_scorer_code_has_no_scenario_content():
+    words = ["주민센터", "등본", "은행", "적금"]
+    for f in [
+        *pathlib.Path("engine/scoring").glob("*.py"),
+        pathlib.Path("config/scorer.yaml"),
+    ]:
+        text = f.read_text(encoding="utf-8")
+        assert not [w for w in words if w in text], f

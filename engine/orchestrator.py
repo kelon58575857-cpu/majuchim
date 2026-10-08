@@ -1,11 +1,10 @@
 """대화 진행 관리 — plan.md 4-4 동작 규칙의 뼈대 이어보기용 최소판.
 
-임시: 채점은 항상 통과. 직원 대사는 항상 fallback_text (AI 대사 · 안전장치 · 기록은 이후 작업).
+채점은 규칙 채점기(scoring/rule.py). 직원 대사는 항상 fallback_text (AI 대사 · 안전장치 · 기록은 이후 작업).
 """
 
 import logging
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from engine.contract import (
@@ -18,6 +17,8 @@ from engine.contract import (
     TurnResult,
 )
 from engine.scenario import Scenario
+from engine.scoring.base import Scorer
+from engine.scoring.rule import RuleScorer
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +31,6 @@ class Question:
     required_slots: list[str]
     hints: list[str]
     fallback_text: str
-
-
-Scorer = Callable[[Question, str], bool]
-
-
-def always_pass(question: Question, user_text: str) -> bool:
-    """임시: 규칙 채점기(성욱)가 붙기 전까지 쓰는 가짜 채점."""
-    return True
 
 
 @dataclass
@@ -55,10 +48,10 @@ class Orchestrator:
     def __init__(
         self,
         scenarios: dict[str, Scenario],
-        scorer: Scorer = always_pass,
+        scorer: Scorer | None = None,
     ) -> None:
         self._scenarios = scenarios
-        self._scorer = scorer
+        self._scorer: Scorer = scorer if scorer is not None else RuleScorer()
         self._sessions: dict[str, _Session] = {}
 
     def list_scenarios(self) -> list[ScenarioInfo]:
@@ -99,7 +92,10 @@ class Orchestrator:
 
         question = self._question(session)
         # plan.md 4-4: 빈 발화·공백만 있는 발화는 채점하지 않고 실패로 본다
-        passed = bool(user_text.strip()) and self._scorer(question, user_text)
+        result = self._scorer.score(
+            question.required_slots, session.scenario.slots, user_text
+        )
+        passed = bool(user_text.strip()) and result.passed
         hint: str | None = None
 
         if passed:
