@@ -2,13 +2,18 @@
 
 from engine.contract import DialogueEngine
 from engine.db import make_engine
+from engine.npc.generator import NpcGenerator
+from engine.npc.guardrail import load_guardrail
+from engine.npc.llm_client import build_llm_client
 from engine.orchestrator import Orchestrator
 from engine.recorder import SqlRecorder
 from engine.scenario import load_scenarios
 
 
 def build_engine(scenarios_dir: str = "scenarios") -> DialogueEngine:
-    """시나리오는 scenarios_dir에서, DB는 환경 변수 DATABASE_URL에서 읽는다."""
+    """시나리오는 scenarios_dir에서, DB는 DATABASE_URL에서, LLM은 환경 변수(없으면 미사용)에서 읽는다."""
     return Orchestrator(
-        load_scenarios(scenarios_dir), recorder=SqlRecorder(make_engine())
+        load_scenarios(scenarios_dir),
+        recorder=SqlRecorder(make_engine()),
+        npc_generator=NpcGenerator(build_llm_client(), load_guardrail()),
     )
