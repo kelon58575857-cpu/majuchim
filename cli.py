@@ -7,6 +7,7 @@ API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발�
     uv run python cli.py community_center_certificate
     uv run python cli.py --list
     uv run python cli.py _dummy --no-db        # 기록을 파일에 남기지 않음
+    uv run python cli.py --llm-bench 10        # 실제 LLM으로 대사 10번 만들어 다양성 · 응답 시간 측정
 대화 중에 /quit 을 입력하거나 Ctrl+C 를 누르면 끝낸다. 그냥 엔터는 '빈 발화'로 처리된다.
 """
 
@@ -18,6 +19,9 @@ from collections.abc import Callable
 
 from engine import build_engine
 from engine.contract import DialogueEngine, ScenarioNotFound, TurnResult
+from engine.npc.generator import NpcGenerator
+from engine.npc.guardrail import load_guardrail
+from engine.npc.llm_client import build_llm_client
 
 
 def _yn(value: bool) -> str:
@@ -73,6 +77,42 @@ def run_session(
     return results
 
 
+def llm_bench(count: int, write: Callable[[str], None] = print) -> int:
+    """실제 LLM으로 같은 의도의 대사를 count번 만들어 다양성(완료 기준 4)과 응답 시간(11)을 잰다."""
+    client = build_llm_client()
+    if client is None:
+        write(
+            "LLM이 설정되지 않았다. LLM_PROVIDER, LLM_MODEL, LLM_API_KEY 환경 변수를 넣어 주세요."
+        )
+        return 2
+    cfg = load_guardrail()
+    npc = NpcGenerator(client, cfg)
+    intent, fallback = "방문 목적을 묻는다", "어떤 일로 오셨어요?"
+    write(
+        f"[LLM] 모델={client.model_name} 시간 제한={cfg.timeout_seconds}초 {count}번 호출"
+    )
+    texts, times, fallbacks = [], [], 0
+    for i in range(1, count + 1):
+        began = time.monotonic()
+        line = npc.generate(intent, fallback, is_retry=False, last_user_text=None)
+        ms = int((time.monotonic() - began) * 1000)
+        times.append(ms)
+        fallbacks += line.used_fallback
+        texts.append(line.text)
+        write(
+            f"  {i:>2}. {ms:>5}ms {'[미리쓴대사]' if line.used_fallback else '            '} {line.text}"
+        )
+    distinct = len(set(texts))
+    write(
+        f"[결과] 서로 다른 대사 {distinct}종 (기준 5종 이상: {'충족' if distinct >= 5 else '미충족'}), "
+        f"평균 {sum(times) // len(times)}ms · 최대 {max(times)}ms "
+        f"(기준 평균 3000ms, 최대 4000ms: "
+        f"{'충족' if sum(times) / len(times) <= 3000 and max(times) <= 4000 else '미충족'}), "
+        f"미리쓴대사 {fallbacks}번"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="마주침 개발용 콘솔")
     parser.add_argument("scenario_id", nargs="?", help="시작할 시나리오 ID")
@@ -87,10 +127,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="기록을 메모리 DB에만 남기고 파일을 만들지 않는다",
     )
+    parser.add_argument(
+        "--llm-bench",
+        type=int,
+        metavar="N",
+        help="실제 LLM으로 대사 N번 만들어 측정하고 끝낸다",
+    )
     args = parser.parse_args(argv)
 
     if args.no_db:
         os.environ["DATABASE_URL"] = "sqlite://"
+    if args.llm_bench:
+        return llm_bench(args.llm_bench)
     engine = build_engine()
 
     if args.list or not args.scenario_id:
