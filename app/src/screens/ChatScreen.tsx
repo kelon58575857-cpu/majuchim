@@ -23,7 +23,7 @@ import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, size, spacing } from '../theme';
+import { cardShadow, colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
@@ -165,10 +165,14 @@ export default function ChatScreen({
           onPress={confirmBack}
           style={styles.backButton}
         >
-          <Text style={styles.backText}>‹ 뒤로</Text>
+          <Text style={styles.backText}>‹</Text>
         </Pressable>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
+        <Text style={styles.headerTitle}>연습</Text>
+        <View style={styles.backButton} />
+      </View>
+      <View style={styles.situationCard}>
+        <Text style={styles.situationText} numberOfLines={1}>
+          상황 대화 | {title}
         </Text>
       </View>
 
@@ -228,13 +232,27 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
   },
-  backButton: { minHeight: 52, justifyContent: 'center', paddingRight: spacing.sm },
-  backText: { fontSize: fontSize.button, fontWeight: '700', color: colors.primary },
-  title: { flex: 1, fontSize: fontSize.body, fontWeight: '800', color: colors.text },
+  backButton: { width: 52, minHeight: 52, justifyContent: 'center' },
+  backText: { fontSize: 36, fontWeight: '700', color: colors.primary },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: fontSize.button,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  situationCard: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.card,
+    borderRadius: size.radius,
+    ...cardShadow,
+  },
+  situationText: { fontSize: fontSize.body, fontWeight: '800', color: colors.text },
   list: { flex: 1 },
   listContent: { padding: spacing.md },
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
@@ -243,10 +261,9 @@ const styles = StyleSheet.create({
   input: {
     minHeight: size.buttonHeight,
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: size.radius,
     paddingHorizontal: spacing.md,
+    ...cardShadow,
     fontSize: fontSize.body,
     color: colors.text,
     marginBottom: spacing.sm,

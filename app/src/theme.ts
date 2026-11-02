@@ -7,27 +7,29 @@ export const colors = {
   primary: '#1F2A5C', // 남색 (주 버튼)
   primaryPressed: '#161F45', // 눌렀을 때 남색
   accent: '#14A3A3', // 청록 (강조)
+  accentSoft: '#E3F5F5', // 연한 청록 (칩 · 아이콘 바탕 · 결과 카드)
   text: '#1B2447', // 진한 남색 계열 (글자)
   textSub: '#5A6385', // 보조 글자
+  tabInactive: '#9AA1B5', // 탭바 회색
   border: '#D5DAE6', // 테두리
   onPrimary: '#FFFFFF', // 남색 위의 글자
-  myBubble: '#CDEFEF', // 내 말풍선 (연한 청록)
-  hintBackground: '#FFF6CC', // 도움말 카드 (연한 노랑)
-  hintBorder: '#E8C94A', // 도움말 카드 테두리
+  npcBubble: '#EEF0F4', // 직원 말풍선 (연한 회색)
+  myBubble: '#DCEBFF', // 내 말풍선 (연한 파랑)
 } as const;
 
 export const fontSize = {
+  small: 14,
   body: 18, // 본문 (17 이상)
   button: 20,
   title: 28,
-  hero: 44,
+  hero: 40,
 } as const;
 
 export const size = {
   buttonHeight: 56, // 52 이상
-  radius: 16, // 둥근 모서리
-  radiusLarge: 20,
-  iconCircle: 48,
+  radius: 18, // 둥근 모서리
+  radiusLarge: 24,
+  iconCircle: 52,
 } as const;
 
 export const spacing = {
@@ -36,4 +38,13 @@ export const spacing = {
   md: 16,
   lg: 24,
   xl: 32,
+} as const;
+
+// 카드에 쓰는 아주 옅은 그림자 (iOS는 shadow*, 안드로이드는 elevation)
+export const cardShadow = {
+  shadowColor: '#1F2A5C',
+  shadowOpacity: 0.06,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 3 },
+  elevation: 2,
 } as const;

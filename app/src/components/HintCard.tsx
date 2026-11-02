@@ -2,8 +2,8 @@
 // pulse 숫자가 바뀔 때마다 카드가 잠깐 커졌다 돌아와서 "새로 나온 도움말"임을 알린다.
 // 같은 문장이 또 와도 pulse가 달라지면 강조된다.
 import { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text } from 'react-native';
-import { colors, fontSize, size, spacing } from '../theme';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { cardShadow, colors, fontSize, size, spacing } from '../theme';
 
 interface Props {
   text: string;
@@ -22,21 +22,27 @@ export default function HintCard({ text, pulse }: Props) {
 
   return (
     <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
-      <Text style={styles.title}>💡 도움말</Text>
-      <Text style={styles.text}>{text}</Text>
+      <Text style={styles.icon}>💡</Text>
+      <View style={styles.body}>
+        <Text style={styles.title}>도움말</Text>
+        <Text style={styles.text}>{text}</Text>
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.hintBackground,
-    borderWidth: 2,
-    borderColor: colors.hintBorder,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    backgroundColor: colors.card,
     borderRadius: size.radius,
     padding: spacing.md,
     marginBottom: spacing.sm,
+    ...cardShadow,
   },
+  icon: { fontSize: 24 },
+  body: { flex: 1 },
   title: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 4 },
   text: { fontSize: fontSize.body, color: colors.text },
 });

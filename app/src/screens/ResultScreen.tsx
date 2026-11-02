@@ -7,7 +7,7 @@ import type { StartResult } from '../api';
 import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, spacing } from '../theme';
+import { colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 실패 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 해볼까요?';
@@ -39,22 +39,31 @@ export default function ResultScreen({ scenarioId, title, messages, onRestart, o
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.check}>✅</Text>
-        <Text style={styles.heading}>연습 완료!</Text>
-        <Text style={styles.sub}>{title} 연습을 끝냈어요</Text>
+        <View style={styles.doneCard}>
+          <View style={styles.checkCircle}>
+            <Text style={styles.check}>✓</Text>
+          </View>
+          <Text style={styles.heading}>연습 완료!</Text>
+          <Text style={styles.sub}>{title} 연습을 끝냈어요</Text>
+        </View>
 
         <Text style={styles.replayTitle}>대화 다시 보기</Text>
         <View style={styles.replay}>
           {messages.map((m) => (
-            <ChatBubble key={m.id} who={m.who} text={m.text} />
+            <ChatBubble key={m.id} who={m.who} text={m.text} showMeLabel />
           ))}
         </View>
       </ScrollView>
 
       <View style={styles.bottom}>
         {error && <Text style={styles.errorText}>{ERROR_TEXT}</Text>}
-        <PrimaryButton label="다시 연습하기" disabled={starting} onPress={handleRestart} />
-        <PrimaryButton label="처음으로" variant="secondary" onPress={onHome} />
+        <PrimaryButton
+          label="다시 연습하기"
+          variant="secondary"
+          disabled={starting}
+          onPress={handleRestart}
+        />
+        <PrimaryButton label="홈으로" onPress={onHome} />
       </View>
     </View>
   );
@@ -62,27 +71,35 @@ export default function ResultScreen({ scenarioId, title, messages, onRestart, o
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: spacing.lg, alignItems: 'stretch' },
-  check: { fontSize: 56, textAlign: 'center' },
+  content: { padding: spacing.lg },
+  doneCard: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: size.radiusLarge,
+    padding: spacing.lg,
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+  },
+  checkCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  check: { fontSize: 40, fontWeight: '800', color: colors.onPrimary },
   heading: {
     fontSize: fontSize.title,
     fontWeight: '800',
-    color: colors.primary,
-    textAlign: 'center',
+    color: colors.text,
     marginTop: spacing.sm,
   },
-  sub: {
-    fontSize: fontSize.body,
-    color: colors.text,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg,
-  },
+  sub: { fontSize: fontSize.body, color: colors.text, marginTop: spacing.xs, textAlign: 'center' },
   replayTitle: {
     fontSize: fontSize.body,
     fontWeight: '800',
     color: colors.text,
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
   },
   replay: { paddingTop: spacing.xs },
   bottom: { padding: spacing.lg, gap: spacing.sm },

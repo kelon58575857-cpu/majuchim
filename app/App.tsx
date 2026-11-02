@@ -9,6 +9,7 @@ import ChatScreen from './src/screens/ChatScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ResultScreen from './src/screens/ResultScreen';
 import ScenarioSelectScreen from './src/screens/ScenarioSelectScreen';
+import TabBar from './src/components/TabBar';
 import { colors } from './src/theme';
 
 type Screen = 'home' | 'select' | 'chat' | 'result';
@@ -71,14 +72,18 @@ export default function App() {
       );
     }
     if (screen === 'select') {
-      return <ScenarioSelectScreen onBack={() => setScreen('home')} onStarted={startChat} />;
+      return <ScenarioSelectScreen onStarted={startChat} />;
     }
-    return <HomeScreen onStart={() => setScreen('select')} />;
+    return <HomeScreen onStarted={startChat} onBrowse={() => setScreen('select')} />;
   }
+
+  // 하단 탭바는 홈 · 둘러보기에서만 보인다 (대화 · 결과에서는 숨김)
+  const showTabs = screen === 'home' || screen === 'select';
 
   return (
     <View style={styles.root}>
-      {renderScreen()}
+      <View style={styles.body}>{renderScreen()}</View>
+      {showTabs && <TabBar current={screen} onChange={setScreen} />}
       <StatusBar style="dark" />
     </View>
   );
@@ -91,4 +96,5 @@ const styles = StyleSheet.create({
     // 상태바(시계·배터리)와 겹치지 않도록 위쪽 여백
     paddingTop: Platform.OS === 'ios' ? 56 : 40,
   },
+  body: { flex: 1 },
 });

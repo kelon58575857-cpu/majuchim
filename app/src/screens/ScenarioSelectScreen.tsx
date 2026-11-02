@@ -1,13 +1,13 @@
-// 시나리오 선택 화면 — api.listScenarios()로 받은 목록을 카드로 보여준다.
+// 둘러보기(시나리오 선택) 화면 — api.listScenarios()로 받은 목록을 카드로 보여준다.
 // 카드에는 title만 쓴다 (ScenarioInfo = scenario_id, title). 아이콘은 모든 카드가 같은 기본 아이콘 하나
 // (시나리오별 아이콘·설명을 코드에 박지 않는다 — 2-2 확장성).
 // 점수·진행률·횟수·passed·retry_count·used_fallback은 화면에 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, size, spacing } from '../theme';
+import { cardShadow, colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 실패 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 해볼까요?';
@@ -21,11 +21,10 @@ type LoadState =
   | { kind: 'ready'; scenarios: ScenarioInfo[] };
 
 interface Props {
-  onBack: () => void;
   onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
 }
 
-export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
+export default function ScenarioSelectScreen({ onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
@@ -76,19 +75,23 @@ export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
     return (
       <ScrollView contentContainerStyle={styles.list}>
         {load.scenarios.map((scenario) => (
-          <Pressable
-            key={scenario.scenario_id}
-            accessibilityRole="button"
-            accessibilityLabel={scenario.title}
-            disabled={starting}
-            onPress={() => handleSelect(scenario)}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          >
-            <View style={styles.iconCircle}>
-              <Text style={styles.icon}>{DEFAULT_ICON}</Text>
+          <View key={scenario.scenario_id} style={styles.card}>
+            <View style={styles.chip}>
+              <Text style={styles.chipText}>현재 제공</Text>
             </View>
-            <Text style={styles.cardTitle}>{scenario.title}</Text>
-          </Pressable>
+            <View style={styles.cardTop}>
+              <View style={styles.iconCircle}>
+                <Text style={styles.icon}>{DEFAULT_ICON}</Text>
+              </View>
+              <Text style={styles.cardTitle}>{scenario.title}</Text>
+            </View>
+            <PrimaryButton
+              label="이 시나리오로 시작하기"
+              trailing=">"
+              disabled={starting}
+              onPress={() => handleSelect(scenario)}
+            />
+          </View>
         ))}
         {starting && <ActivityIndicator color={colors.primary} />}
         {startError && (
@@ -102,10 +105,8 @@ export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.backRow}>
-        <PrimaryButton label="뒤로" variant="secondary" onPress={onBack} />
-      </View>
-      <Text style={styles.title}>어떤 상황을 연습할까요?</Text>
+      <Text style={styles.title}>둘러보기</Text>
+      <Text style={styles.subtitle}>현재 연습할 수 있는 상황</Text>
       {renderBody()}
     </View>
   );
@@ -113,37 +114,35 @@ export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: spacing.lg },
-  backRow: { alignSelf: 'flex-start', marginBottom: spacing.lg },
-  title: {
-    fontSize: fontSize.title,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: spacing.lg,
-  },
+  title: { fontSize: fontSize.title, fontWeight: '800', color: colors.text },
+  subtitle: { fontSize: fontSize.body, color: colors.textSub, marginTop: 4, marginBottom: spacing.lg },
   list: { gap: spacing.md },
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: spacing.md,
-    minHeight: 72,
     padding: spacing.md,
     backgroundColor: colors.card,
     borderRadius: size.radiusLarge,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...cardShadow,
   },
-  cardPressed: { backgroundColor: colors.background },
+  chip: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.accentSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  chipText: { fontSize: fontSize.small, fontWeight: '700', color: colors.accent },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   iconCircle: {
     width: size.iconCircle,
     height: size.iconCircle,
     borderRadius: size.iconCircle / 2,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: { fontSize: 24 },
-  cardTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  icon: { fontSize: 26 },
+  cardTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '800', color: colors.text },
   notice: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },
-  noticeTitle: { fontSize: fontSize.title, fontWeight: '800', color: colors.text },
   noticeText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
 });
