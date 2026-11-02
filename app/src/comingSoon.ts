@@ -1,7 +1,12 @@
 // 임시: 데모용 예정 목록. 진짜 시나리오가 생기면 여기서 지운다.
-// 둘러보기 화면의 "추후 추가 예정" 구역에서만 쓴다 (누를 수 없는 카드).
-export const comingSoon: string[] = [
-  '편의점에서 물건 사기',
-  '은행 업무 보기',
-  '음식점에서 주문하기',
+// 둘러보기 화면의 잠긴 카드에서만 쓴다 (누를 수 없는 카드).
+export interface ComingSoonItem {
+  name: string;
+  icon: string; // 이모지
+}
+
+export const comingSoon: ComingSoonItem[] = [
+  { name: '편의점에서 물건 사기', icon: '🏪' },
+  { name: '은행 업무 보기', icon: '🏦' },
+  { name: '음식점에서 주문하기', icon: '🍽️' },
 ];

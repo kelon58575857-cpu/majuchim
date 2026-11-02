@@ -1,4 +1,4 @@
-// 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 테두리).
+// 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 남색 테두리).
 // trailing: 글자 뒤에 붙는 작은 표시 (예: ">")
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, fontSize, size } from '../theme';
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   base: {
     minHeight: size.buttonHeight,
     borderRadius: size.radius,
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -52,9 +52,9 @@ const styles = StyleSheet.create({
   secondary: {
     backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.primary,
   },
-  secondaryPressed: { backgroundColor: colors.background },
+  secondaryPressed: { backgroundColor: colors.softBlue },
   disabled: { opacity: 0.5 },
   label: { fontSize: fontSize.button, fontWeight: '700' },
   labelPrimary: { color: colors.onPrimary },

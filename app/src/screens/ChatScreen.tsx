@@ -23,7 +23,7 @@ import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
 import PrimaryButton from '../components/PrimaryButton';
-import { cardShadow, colors, fontSize, size, spacing } from '../theme';
+import { colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
@@ -170,11 +170,12 @@ export default function ChatScreen({
         <Text style={styles.headerTitle}>연습</Text>
         <View style={styles.backButton} />
       </View>
-      <View style={styles.situationCard}>
+      <View style={styles.situationChip}>
         <Text style={styles.situationText} numberOfLines={1}>
-          상황 대화 | {title}
+          💬 상황 대화 | {title}
         </Text>
       </View>
+      <Text style={styles.guide}>직원의 질문에 내 말로 답해 보세요</Text>
 
       <FlatList
         ref={listRef}
@@ -200,26 +201,36 @@ export default function ChatScreen({
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={handleChangeText}
-            placeholder="여기에 말을 써보세요"
-            placeholderTextColor={colors.textSub}
-            editable={!blocked}
-          />
-          <View style={styles.buttonRow}>
-            <View style={styles.buttonCell}>
-              <PrimaryButton label="보내기" disabled={blocked} onPress={() => send(input)} />
-            </View>
-            <View style={styles.buttonCell}>
-              <PrimaryButton
-                label={DONT_KNOW_TEXT}
-                variant="secondary"
-                disabled={blocked}
-                onPress={() => send('')}
-              />
-            </View>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              value={input}
+              onChangeText={handleChangeText}
+              placeholder="답을 입력하세요..."
+              placeholderTextColor={colors.textMuted}
+              editable={!blocked}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="보내기"
+              disabled={blocked}
+              onPress={() => send(input)}
+              style={({ pressed }) => [
+                styles.sendButton,
+                pressed && styles.sendPressed,
+                blocked && styles.sendDisabled,
+              ]}
+            >
+              <Text style={styles.sendIcon}>➤</Text>
+            </Pressable>
+          </View>
+          <View style={styles.dontKnow}>
+            <PrimaryButton
+              label={DONT_KNOW_TEXT}
+              variant="secondary"
+              disabled={blocked}
+              onPress={() => send('')}
+            />
           </View>
         </View>
       )}
@@ -241,33 +252,52 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: fontSize.button,
     fontWeight: '800',
-    color: colors.text,
+    color: colors.title,
   },
-  situationCard: {
+  situationChip: {
     marginHorizontal: spacing.md,
-    marginBottom: spacing.xs,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.card,
+    backgroundColor: colors.softBlue,
     borderRadius: size.radius,
-    ...cardShadow,
   },
-  situationText: { fontSize: fontSize.body, fontWeight: '800', color: colors.text },
+  situationText: { fontSize: 16, fontWeight: '700', color: colors.title },
+  guide: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    paddingBottom: spacing.sm,
+    fontSize: fontSize.small,
+    color: colors.textMuted,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   list: { flex: 1 },
   listContent: { padding: spacing.md },
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
   errorBox: { gap: spacing.sm, marginBottom: spacing.sm },
   errorText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   input: {
+    flex: 1,
     minHeight: size.buttonHeight,
     backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: size.radius,
     paddingHorizontal: spacing.md,
-    ...cardShadow,
     fontSize: fontSize.body,
     color: colors.text,
-    marginBottom: spacing.sm,
   },
-  buttonRow: { flexDirection: 'row', gap: spacing.sm },
-  buttonCell: { flex: 1 },
+  sendButton: {
+    width: size.buttonHeight,
+    height: size.buttonHeight,
+    borderRadius: size.radius,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendPressed: { backgroundColor: colors.primaryPressed },
+  sendDisabled: { opacity: 0.5 },
+  sendIcon: { fontSize: 22, color: colors.onPrimary },
+  dontKnow: { alignSelf: 'center', minWidth: 220 },
 });

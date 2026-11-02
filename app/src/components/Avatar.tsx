@@ -3,17 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme';
 
 interface Props {
-  emoji: string; // 기본 아이콘 (직원 🧑‍💼 / 나 🙂)
+  emoji?: string; // 기본 아이콘 (직원 🧑‍💼 / 나 🙂)
   diameter?: number;
 }
 
-export default function Avatar({ emoji, diameter = 40 }: Props) {
+export default function Avatar({ emoji = '🧑‍💼', diameter = 44 }: Props) {
   return (
     <View
-      style={[
-        styles.circle,
-        { width: diameter, height: diameter, borderRadius: diameter / 2 },
-      ]}
+      style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2 }]}
     >
       <Text style={{ fontSize: diameter * 0.55 }}>{emoji}</Text>
     </View>
@@ -22,7 +19,7 @@ export default function Avatar({ emoji, diameter = 40 }: Props) {
 
 const styles = StyleSheet.create({
   circle: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: colors.softBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },
