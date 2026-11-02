@@ -1,5 +1,5 @@
 // 화면 이동은 새 라이브러리 없이 상태값 하나로 한다.
-// 흐름: 홈 → 시나리오 선택 → 대화 → 결과 → (처음으로: 홈 | 다시 연습하기: 대화)
+// 흐름: 홈 → 대화 → 결과 → (홈으로: 홈 | 다시 연습하기: 대화)
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
@@ -8,11 +8,9 @@ import type { ChatMessage } from './src/components/ChatBubble';
 import ChatScreen from './src/screens/ChatScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ResultScreen from './src/screens/ResultScreen';
-import ScenarioSelectScreen from './src/screens/ScenarioSelectScreen';
-import TabBar from './src/components/TabBar';
 import { colors } from './src/theme';
 
-type Screen = 'home' | 'select' | 'chat' | 'result';
+type Screen = 'home' | 'chat' | 'result';
 
 // 대화 화면이 시작할 때 필요한 값 (시나리오 + 새로 만든 세션)
 interface ChatStart {
@@ -25,10 +23,10 @@ export default function App() {
   const [chatStart, setChatStart] = useState<ChatStart | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]); // 결과 화면에서 다시 보여줄 대화
 
-  // 안드로이드 기기의 뒤로 버튼: 선택·결과에서는 홈으로. (대화 화면은 ChatScreen이 직접 처리)
+  // 안드로이드 기기의 뒤로 버튼: 결과에서는 홈으로. (대화 화면은 ChatScreen이 직접 처리)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'select' || screen === 'result') {
+      if (screen === 'result') {
         setScreen('home');
         return true;
       }
@@ -52,7 +50,7 @@ export default function App() {
           title={chatStart.scenario.title}
           sessionId={chatStart.started.session_id}
           firstNpcText={chatStart.started.npc_text}
-          onBack={() => setScreen('select')}
+          onBack={() => setScreen('home')}
           onFinish={(finalMessages) => {
             setMessages(finalMessages);
             setScreen('result');
@@ -71,19 +69,12 @@ export default function App() {
         />
       );
     }
-    if (screen === 'select') {
-      return <ScenarioSelectScreen onStarted={startChat} />;
-    }
-    return <HomeScreen onStarted={startChat} onBrowse={() => setScreen('select')} />;
+    return <HomeScreen onStarted={startChat} />;
   }
-
-  // 하단 탭바는 홈 · 둘러보기에서만 보인다 (대화 · 결과에서는 숨김)
-  const showTabs = screen === 'home' || screen === 'select';
 
   return (
     <View style={styles.root}>
-      <View style={styles.body}>{renderScreen()}</View>
-      {showTabs && <TabBar current={screen} onChange={setScreen} />}
+      {renderScreen()}
       <StatusBar style="dark" />
     </View>
   );
@@ -96,5 +87,4 @@ const styles = StyleSheet.create({
     // 상태바(시계·배터리)와 겹치지 않도록 위쪽 여백
     paddingTop: Platform.OS === 'ios' ? 56 : 40,
   },
-  body: { flex: 1 },
 });
