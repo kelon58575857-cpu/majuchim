@@ -2,7 +2,8 @@
 //  - 직원 = 왼쪽 아바타 + 아래 "직원" + 회색 말풍선
 //  - 나 = 오른쪽 연한 남색 말풍선
 // 맞음·틀림·점수 표시는 두지 않는다 (P6).
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import AppText from './AppText';
 import { colors, fontSize, size, spacing, text as textStyle } from '../theme';
 import Avatar from './Avatar';
 
@@ -22,7 +23,7 @@ export default function ChatBubble({ who, text }: Props) {
     return (
       <View style={[styles.row, styles.rowMe]}>
         <View style={[styles.bubble, styles.me, styles.bubbleMax]}>
-          <Text style={styles.text}>{text}</Text>
+          <AppText style={styles.text}>{text}</AppText>
         </View>
       </View>
     );
@@ -32,10 +33,10 @@ export default function ChatBubble({ who, text }: Props) {
       {/* 아바타는 Avatar.tsx에서만 바꾸면 된다 */}
       <View style={styles.avatarColumn}>
         <Avatar diameter={52} />
-        <Text style={styles.name}>직원</Text>
+        <AppText style={styles.name}>직원</AppText>
       </View>
       <View style={[styles.bubble, styles.npc, styles.bubbleMax]}>
-        <Text style={styles.text}>{text}</Text>
+        <AppText style={styles.text}>{text}</AppText>
       </View>
     </View>
   );

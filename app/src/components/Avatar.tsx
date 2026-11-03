@@ -1,6 +1,7 @@
 // 동그란 아바타. 직원 = staff, 나 = me 그림을 쓴다 (파일 목록은 Illustration.tsx).
 // 그림이 있으면 위쪽 정렬로 잘라 얼굴과 어깨가 보이게 하고, 없으면 이모지를 보여준다.
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import AppText from './AppText';
 import { colors } from '../theme';
 import { getGlyph, getSource } from './Illustration';
 
@@ -27,7 +28,7 @@ export default function Avatar({ who = 'npc', diameter = 44 }: Props) {
           style={{ position: 'absolute', top: 0, left: (diameter - width) / 2, width, height: width }}
         />
       ) : (
-        <Text style={{ fontSize: diameter * 0.55 }}>{getGlyph(name)}</Text>
+        <AppText style={{ fontSize: diameter * 0.55 }}>{getGlyph(name)}</AppText>
       )}
     </View>
   );

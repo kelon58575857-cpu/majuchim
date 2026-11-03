@@ -1,6 +1,7 @@
 // 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 남색 테두리).
 // trailing: 글자 뒤에 붙는 작은 표시 (예: ">")
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
+import AppText from './AppText';
 import { colors, fontSize, size } from '../theme';
 
 interface Props {
@@ -32,9 +33,9 @@ export default function PrimaryButton({
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
+      <AppText style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
         {trailing ? `${label}  ${trailing}` : label}
-      </Text>
+      </AppText>
     </Pressable>
   );
 }

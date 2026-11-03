@@ -2,7 +2,8 @@
 // 카드에는 title과 모든 상황 공통 칩만 쓴다 (시나리오별 설명을 코드에 박지 않는다 — 2-2 확장성).
 // 점수·진행률·횟수·passed·retry_count·used_fallback은 화면에 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import AppText from '../components/AppText';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
 import { comingSoon } from '../comingSoon';
@@ -61,14 +62,14 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
       return (
         <View style={styles.notice}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.noticeText}>불러오고 있어요</Text>
+          <AppText style={styles.noticeText}>불러오고 있어요</AppText>
         </View>
       );
     }
     if (load.kind === 'error') {
       return (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{ERROR_TEXT}</Text>
+          <AppText style={styles.noticeText}>{ERROR_TEXT}</AppText>
           <PrimaryButton label="다시 시도" onPress={loadScenarios} />
         </View>
       );
@@ -82,11 +83,11 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
                 <Illustration name={sceneIllustration(scenario.scenario_id)} size={32} />
               </View>
               <View style={styles.cardText}>
-                <Text style={styles.cardTitle}>{scenario.title}</Text>
+                <AppText style={styles.cardTitle}>{scenario.title}</AppText>
                 <View style={styles.chips}>
                   {COMMON_CHIPS.map((chip) => (
                     <View key={chip} style={styles.chip}>
-                      <Text style={styles.chipText}>{chip}</Text>
+                      <AppText style={styles.chipText}>{chip}</AppText>
                     </View>
                   ))}
                 </View>
@@ -99,15 +100,15 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
             />
           </View>
         ))}
-        {startError && <Text style={styles.noticeText}>{ERROR_TEXT}</Text>}
+        {startError && <AppText style={styles.noticeText}>{ERROR_TEXT}</AppText>}
       </>
     );
   }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>둘러보기</Text>
-      <Text style={styles.subtitle}>연습할 상황</Text>
+      <AppText style={styles.title}>둘러보기</AppText>
+      <AppText style={styles.subtitle}>연습할 상황</AppText>
 
       {renderScenarios()}
 
@@ -117,9 +118,9 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
           <View style={styles.soonIcon}>
             <Illustration name={item.icon} size={30} />
           </View>
-          <Text style={styles.soonName}>{item.name}</Text>
+          <AppText style={styles.soonName}>{item.name}</AppText>
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>준비 중</Text>
+            <AppText style={styles.badgeText}>준비 중</AppText>
           </View>
         </View>
       ))}

@@ -2,7 +2,7 @@
 // 시나리오 이름은 코드에 박지 않고 api.listScenarios() 첫 항목의 title을 쓴다.
 // 사용자 이름 · 점수 · 진행률 · 학습 기록은 없다. passed · retry_count · used_fallback은 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
 import AppText from '../components/AppText';
@@ -36,7 +36,7 @@ function PracticePreview() {
       <View style={styles.previewRow}>
         <Avatar diameter={40} />
         <View style={styles.previewBubble}>
-          <Text style={styles.previewText}>{PREVIEW_NPC}</Text>
+          <AppText style={styles.previewText}>{PREVIEW_NPC}</AppText>
         </View>
       </View>
       <HintCard text={PREVIEW_HINT} pulse={0} />
@@ -80,14 +80,14 @@ export default function HomeScreen({ onStarted }: Props) {
       return (
         <View style={styles.notice}>
           <ActivityIndicator color={colors.primary} />
-          <Text style={styles.noticeText}>불러오고 있어요</Text>
+          <AppText style={styles.noticeText}>불러오고 있어요</AppText>
         </View>
       );
     }
     if (load.kind === 'error' || load.scenario === null) {
       return (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{ERROR_TEXT}</Text>
+          <AppText style={styles.noticeText}>{ERROR_TEXT}</AppText>
           <PrimaryButton label="다시 시도" onPress={loadFirst} />
         </View>
       );
@@ -110,21 +110,21 @@ export default function HomeScreen({ onStarted }: Props) {
             <Illustration name={sceneIllustration(scenario.scenario_id)} size={28} />
           </View>
           <View style={styles.todayText}>
-            <Text style={styles.todayLabel}>오늘 연습할 상황</Text>
-            <Text style={styles.todayTitle}>{scenario.title}</Text>
+            <AppText style={styles.todayLabel}>오늘 연습할 상황</AppText>
+            <AppText style={styles.todayTitle}>{scenario.title}</AppText>
           </View>
-          <Text style={styles.todayChevron}>›</Text>
+          <AppText style={styles.todayChevron}>›</AppText>
         </Pressable>
-        {startError && <Text style={styles.errorText}>{ERROR_TEXT}</Text>}
+        {startError && <AppText style={styles.errorText}>{ERROR_TEXT}</AppText>}
       </>
     );
   }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.brand}>마주침</Text>
+      <AppText style={styles.brand}>마주침</AppText>
 
-      <Text style={styles.greeting}>오늘도 연습해볼까요?</Text>
+      <AppText style={styles.greeting}>오늘도 연습해볼까요?</AppText>
 
       <PracticePreview />
 
@@ -138,14 +138,14 @@ export default function HomeScreen({ onStarted }: Props) {
       >
         <Illustration name="mic" size={28} />
         <View style={styles.voiceText}>
-          <Text style={styles.voiceTitle}>음성 연습</Text>
-          <Text style={styles.voiceSub}>곧 열려요</Text>
+          <AppText style={styles.voiceTitle}>음성 연습</AppText>
+          <AppText style={styles.voiceSub}>곧 열려요</AppText>
         </View>
-        <Text style={styles.chevron}>›</Text>
+        <AppText style={styles.chevron}>›</AppText>
       </Pressable>
 
       {/* 임시: 데모용 예정 목록 (comingSoon.ts). 누를 수 없는 카드라 Pressable을 쓰지 않는다. */}
-      <Text style={styles.soonTitle}>곧 열리는 상황</Text>
+      <AppText style={styles.soonTitle}>곧 열리는 상황</AppText>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -160,7 +160,7 @@ export default function HomeScreen({ onStarted }: Props) {
               {item.name}
             </AppText>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>준비 중</Text>
+              <AppText style={styles.badgeText}>준비 중</AppText>
             </View>
           </View>
         ))}

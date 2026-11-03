@@ -1,5 +1,6 @@
 // 하단 탭바 — [홈] [둘러보기] 두 개만. 새 라이브러리 없이 직접 만든다.
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import AppText from './AppText';
 import { colors, fontSize, spacing } from '../theme';
 import Illustration from './Illustration';
 import type { IllustrationName } from './Illustration';
@@ -33,7 +34,7 @@ export default function TabBar({ current, onChange }: Props) {
             <View style={!active && styles.inactiveIcon}>
               <Illustration name={tab.icon} size={22} color={color} />
             </View>
-            <Text style={[styles.label, { color }]}>{tab.label}</Text>
+            <AppText style={[styles.label, { color }]}>{tab.label}</AppText>
           </Pressable>
         );
       })}

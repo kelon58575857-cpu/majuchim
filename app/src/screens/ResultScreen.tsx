@@ -1,7 +1,8 @@
 // 연습 결과 화면 (시안 4번) — 완료 문구, 격려 한 줄, 대화 기록. 점수 · 숫자 · 맞음/틀림 표시 없음 (P6, D12).
 // 시나리오 이름은 받은 title을 그대로 쓴다 (문구에 이름을 박지 않는다 — 2-2 확장성).
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import AppText from '../components/AppText';
 import { api } from '../api';
 import type { StartResult } from '../api';
 import ChatBubble from '../components/ChatBubble';
@@ -47,21 +48,21 @@ export default function ResultScreen({ scenarioId, title, messages, onRestart, o
           </View>
         ) : (
           <View style={styles.checkCircle}>
-            <Text style={styles.check}>✓</Text>
+            <AppText style={styles.check}>✓</AppText>
           </View>
         )}
-        <Text style={styles.heading}>연습 완료!</Text>
-        <Text style={styles.sub}>{title} 연습을 끝냈어요</Text>
-        <Text style={styles.encourage}>다음엔 다른 말로도 답해 보세요</Text>
+        <AppText style={styles.heading}>연습 완료!</AppText>
+        <AppText style={styles.sub}>{title} 연습을 끝냈어요</AppText>
+        <AppText style={styles.encourage}>다음엔 다른 말로도 답해 보세요</AppText>
 
-        <Text style={styles.replayTitle}>대화 기록</Text>
+        <AppText style={styles.replayTitle}>대화 기록</AppText>
         {messages.map((m) => (
           <ChatBubble key={m.id} who={m.who} text={m.text} />
         ))}
       </ScrollView>
 
       <View style={styles.bottom}>
-        {error && <Text style={styles.errorText}>{ERROR_TEXT}</Text>}
+        {error && <AppText style={styles.errorText}>{ERROR_TEXT}</AppText>}
         <View style={styles.buttonRow}>
           <View style={styles.buttonCell}>
             <PrimaryButton

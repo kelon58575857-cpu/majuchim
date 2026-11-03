@@ -13,10 +13,10 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import AppText from '../components/AppText';
 import { ApiError, api } from '../api';
 import type { TurnRequest } from '../api';
 import ChatBubble from '../components/ChatBubble';
@@ -165,20 +165,20 @@ export default function ChatScreen({
           onPress={confirmBack}
           style={styles.backButton}
         >
-          <Text style={styles.backText}>‹</Text>
+          <AppText style={styles.backText}>‹</AppText>
         </Pressable>
-        <Text style={styles.headerTitle}>연습</Text>
+        <AppText style={styles.headerTitle}>연습</AppText>
         <View style={styles.backButton} />
       </View>
       <View style={styles.situationRow}>
         <View style={styles.situationChip}>
-          <Text style={styles.situationChipText}>상황 대화</Text>
+          <AppText style={styles.situationChipText}>상황 대화</AppText>
         </View>
-        <Text style={styles.situationTitle} numberOfLines={1}>
+        <AppText style={styles.situationTitle} numberOfLines={1}>
           {title}
-        </Text>
+        </AppText>
       </View>
-      <Text style={styles.guide}>직원의 질문에 내 말로 답해 보세요</Text>
+      <AppText style={styles.guide}>직원의 질문에 내 말로 답해 보세요</AppText>
 
       <FlatList
         ref={listRef}
@@ -200,7 +200,7 @@ export default function ChatScreen({
           {hint !== null && <HintCard text={hint} pulse={hintPulse} />}
           {error && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{ERROR_TEXT}</Text>
+              <AppText style={styles.errorText}>{ERROR_TEXT}</AppText>
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
@@ -224,7 +224,7 @@ export default function ChatScreen({
                 blocked && styles.sendDisabled,
               ]}
             >
-              <Text style={styles.sendIcon}>➤</Text>
+              <AppText style={styles.sendIcon}>➤</AppText>
             </Pressable>
           </View>
           <View style={styles.dontKnow}>
