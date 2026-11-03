@@ -8,7 +8,7 @@ export interface ComingSoonItem {
 }
 
 export const comingSoon: ComingSoonItem[] = [
-  { name: '편의점에서 물건 사기', icon: 'store' },
-  { name: '은행 업무 보기', icon: 'bank' },
-  { name: '음식점에서 주문하기', icon: 'food' },
+  { name: '편의점에서 물건 사기', icon: 'scene-convenience-store' },
+  { name: '은행 업무 보기', icon: 'scene-bank' },
+  { name: '음식점에서 주문하기', icon: 'scene-restaurant' },
 ];

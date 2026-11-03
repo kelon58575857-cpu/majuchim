@@ -6,7 +6,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
 import { comingSoon } from '../comingSoon';
-import Illustration from '../components/Illustration';
+import Illustration, { sceneIllustration } from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, fontSize, size, spacing } from '../theme';
 
@@ -79,7 +79,7 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
           <View key={scenario.scenario_id} style={styles.card}>
             <View style={styles.cardTop}>
               <View style={styles.iconBox}>
-                <Illustration name="building" size={32} />
+                <Illustration name={sceneIllustration(scenario.scenario_id)} size={32} />
               </View>
               <View style={styles.cardText}>
                 <Text style={styles.cardTitle}>{scenario.title}</Text>

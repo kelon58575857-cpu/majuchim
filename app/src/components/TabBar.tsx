@@ -12,8 +12,8 @@ interface Props {
 }
 
 const TABS: { key: TabKey; label: string; icon: IllustrationName }[] = [
-  { key: 'home', label: '홈', icon: 'home' },
-  { key: 'select', label: '둘러보기', icon: 'browse' },
+  { key: 'home', label: '홈', icon: 'tab-home' },
+  { key: 'select', label: '둘러보기', icon: 'tab-browse' },
 ];
 
 export default function TabBar({ current, onChange }: Props) {

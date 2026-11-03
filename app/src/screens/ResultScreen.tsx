@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import type { StartResult } from '../api';
 import ChatBubble from '../components/ChatBubble';
+import Illustration, { hasIllustration } from '../components/Illustration';
 import type { ChatMessage } from '../components/ChatBubble';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, fontSize, spacing, text as textStyle } from '../theme';
@@ -40,9 +41,15 @@ export default function ResultScreen({ scenarioId, title, messages, onRestart, o
     <View style={styles.container}>
       {/* 완료 문구부터 대화 끝까지 한 스크롤로 이어진다 */}
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.checkCircle}>
-          <Text style={styles.check}>✓</Text>
-        </View>
+        {hasIllustration('done') ? (
+          <View style={styles.doneImage}>
+            <Illustration name="done" size={76} />
+          </View>
+        ) : (
+          <View style={styles.checkCircle}>
+            <Text style={styles.check}>✓</Text>
+          </View>
+        )}
         <Text style={styles.heading}>연습 완료!</Text>
         <Text style={styles.sub}>{title} 연습을 끝냈어요</Text>
         <Text style={styles.encourage}>다음엔 다른 말로도 답해 보세요</Text>
@@ -76,6 +83,7 @@ export default function ResultScreen({ scenarioId, title, messages, onRestart, o
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: spacing.lg, alignItems: 'stretch' },
+  doneImage: { alignSelf: 'center' },
   checkCircle: {
     alignSelf: 'center',
     width: 76,
