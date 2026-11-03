@@ -5,9 +5,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
+import AppText from '../components/AppText';
 import Avatar from '../components/Avatar';
 import HintCard from '../components/HintCard';
-import Illustration from '../components/Illustration';
+import { comingSoon } from '../comingSoon';
+import Illustration, { sceneIllustration } from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, fontSize, size, spacing, text as textStyle } from '../theme';
 
@@ -105,7 +107,7 @@ export default function HomeScreen({ onStarted }: Props) {
           ]}
         >
           <View style={styles.todayIcon}>
-            <Illustration name="document" size={28} />
+            <Illustration name={sceneIllustration(scenario.scenario_id)} size={28} />
           </View>
           <View style={styles.todayText}>
             <Text style={styles.todayLabel}>오늘 연습할 상황</Text>
@@ -141,6 +143,28 @@ export default function HomeScreen({ onStarted }: Props) {
         </View>
         <Text style={styles.chevron}>›</Text>
       </Pressable>
+
+      {/* 임시: 데모용 예정 목록 (comingSoon.ts). 누를 수 없는 카드라 Pressable을 쓰지 않는다. */}
+      <Text style={styles.soonTitle}>곧 열리는 상황</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.soonRow}
+      >
+        {comingSoon.map((item) => (
+          <View key={item.name} style={styles.soonCard}>
+            <View style={styles.soonIcon}>
+              <Illustration name={item.icon} size={28} />
+            </View>
+            <AppText style={styles.soonName} numberOfLines={2}>
+              {item.name}
+            </AppText>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>준비 중</Text>
+            </View>
+          </View>
+        ))}
+      </ScrollView>
     </ScrollView>
   );
 }
@@ -215,6 +239,28 @@ const styles = StyleSheet.create({
   voiceTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
   voiceSub: { fontSize: fontSize.small, color: colors.textMuted },
   chevron: { fontSize: 26, color: colors.textMuted },
+
+  soonTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title, marginTop: spacing.sm },
+  soonRow: { gap: spacing.sm },
+  soonCard: {
+    width: 128,
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    backgroundColor: colors.background, // 회색 (눌리지 않는 카드)
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: size.radiusCard,
+  },
+  soonIcon: { opacity: 0.5 },
+  soonName: { fontSize: fontSize.small, fontWeight: '700', color: colors.textMuted, textAlign: 'center' },
+  badge: {
+    backgroundColor: colors.border,
+    borderRadius: size.radiusPill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  badgeText: { fontSize: 12, fontWeight: '700', color: colors.textSub },
 
   notice: {
     alignItems: 'center',

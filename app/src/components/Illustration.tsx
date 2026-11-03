@@ -17,8 +17,7 @@ export type IllustrationName =
   | 'scene-community-center'
   | 'scene-convenience-store'
   | 'scene-bank'
-  | 'scene-restaurant'
-  | 'document'; // 그림 목록에 없는 이름 — 이모지로만 쓴다
+  | 'scene-restaurant';
 
 // 파일 목록 — 그림이 오는 대로 한 줄씩 주석을 푼다
 const FILES: Partial<Record<IllustrationName, ImageSourcePropType>> = {
@@ -50,7 +49,6 @@ const GLYPHS: Record<IllustrationName, string> = {
   'scene-convenience-store': '🏪',
   'scene-bank': '🏦',
   'scene-restaurant': '🍽️',
-  document: '📄',
 };
 
 // 둘러보기 카드 그림 연결표 (scenario_id → 그림). 새 시나리오는 여기에 한 줄 추가한다.
