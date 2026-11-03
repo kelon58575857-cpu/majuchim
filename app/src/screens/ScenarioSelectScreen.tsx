@@ -6,14 +6,12 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
 import { comingSoon } from '../comingSoon';
+import Illustration from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 실패 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 해볼까요?';
-
-// 모든 시나리오가 함께 쓰는 기본 아이콘 (이모지 글자 — 아이콘 라이브러리 없이)
-const DEFAULT_ICON = '🏛️';
 
 // 임시: 모든 상황 공통 칩. 돌발질문이 없는 시나리오가 생기면 이 문구는 맞지 않게 되므로 그때 고친다.
 const COMMON_CHIPS = ['글자로 대화', '돌발질문 있어요'];
@@ -81,7 +79,7 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
           <View key={scenario.scenario_id} style={styles.card}>
             <View style={styles.cardTop}>
               <View style={styles.iconBox}>
-                <Text style={styles.icon}>{DEFAULT_ICON}</Text>
+                <Illustration name="building" size={32} />
               </View>
               <View style={styles.cardText}>
                 <Text style={styles.cardTitle}>{scenario.title}</Text>
@@ -95,8 +93,7 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
               </View>
             </View>
             <PrimaryButton
-              label="이 시나리오로 시작하기"
-              trailing=">"
+              label="연습 시작"
               disabled={starting}
               onPress={() => handleSelect(scenario)}
             />
@@ -110,19 +107,20 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>둘러보기</Text>
-      <Text style={styles.subtitle}>지금 연습할 수 있는 상황이에요.</Text>
+      <Text style={styles.subtitle}>연습할 상황</Text>
 
       {renderScenarios()}
 
       {/* 임시: 데모용 예정 목록 (comingSoon.ts). 누를 수 없는 카드라 Pressable을 쓰지 않는다. */}
       {comingSoon.map((item) => (
         <View key={item.name} style={styles.soonCard}>
-          <Text style={styles.soonIcon}>{item.icon}</Text>
-          <View style={styles.cardText}>
-            <Text style={styles.soonName}>{item.name}</Text>
-            <Text style={styles.soonSub}>추후 업데이트 예정입니다.</Text>
+          <View style={styles.soonIcon}>
+            <Illustration name={item.icon} size={30} />
           </View>
-          <Text style={styles.lock}>🔒</Text>
+          <Text style={styles.soonName}>{item.name}</Text>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>준비 중</Text>
+          </View>
         </View>
       ))}
     </ScrollView>
@@ -139,24 +137,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderWidth: 1.5,
     borderColor: colors.primary,
-    borderRadius: size.radiusLarge,
+    borderRadius: size.radiusCard,
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   cardText: { flex: 1, gap: 6 },
   iconBox: {
     width: 64,
     height: 64,
-    borderRadius: 14,
+    borderRadius: size.radiusControl,
     backgroundColor: colors.softBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: { fontSize: 32 },
   cardTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     backgroundColor: colors.softBlue,
-    borderRadius: 999,
+    borderRadius: size.radiusPill,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
@@ -170,12 +167,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background, // 회색 (눌리지 않는 카드)
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: size.radiusLarge,
+    borderRadius: size.radiusCard,
   },
-  soonIcon: { fontSize: 30, opacity: 0.6 },
-  soonName: { fontSize: fontSize.body, fontWeight: '700', color: colors.textMuted },
-  soonSub: { fontSize: fontSize.small, color: colors.textMuted },
-  lock: { fontSize: 22, opacity: 0.6 },
+  soonIcon: { opacity: 0.5 },
+  soonName: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.textMuted },
+  badge: {
+    backgroundColor: colors.border,
+    borderRadius: size.radiusPill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  badgeText: { fontSize: 13, fontWeight: '700', color: colors.textSub },
 
   notice: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },
   noticeText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },

@@ -1,5 +1,5 @@
 // 화면 이동은 새 라이브러리 없이 상태값 하나로 한다.
-// 흐름: 홈 ⇄ 둘러보기(탭) → 대화 → 결과 → (홈으로: 홈 | 다시 연습하기: 대화)
+// 흐름: 홈 ⇄ 둘러보기(탭) → 대화 → 결과 → (홈: 홈 / 다시 연습: 대화)
 // 하단 탭바는 홈 · 둘러보기에서만 보인다 (대화 · 결과에서는 숨김).
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -47,7 +47,7 @@ export default function App() {
     if (screen === 'chat' && chatStart) {
       return (
         <ChatScreen
-          // 세션마다 새 화면으로 시작하도록 session_id를 key로 쓴다 (다시 연습하기 때 상태 초기화)
+          // 세션마다 새 화면으로 시작하도록 session_id를 key로 쓴다 (다시 연습 때 상태 초기화)
           key={chatStart.started.session_id}
           scenarioId={chatStart.scenario.scenario_id}
           title={chatStart.scenario.title}
@@ -75,7 +75,7 @@ export default function App() {
     if (screen === 'select') {
       return <ScenarioSelectScreen onStarted={startChat} />;
     }
-    return <HomeScreen onStarted={startChat} onBrowse={() => setScreen('select')} />;
+    return <HomeScreen onStarted={startChat} />;
   }
 
   const showTabs = screen === 'home' || screen === 'select';

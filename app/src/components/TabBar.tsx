@@ -1,6 +1,8 @@
 // 하단 탭바 — [홈] [둘러보기] 두 개만. 새 라이브러리 없이 직접 만든다.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, spacing } from '../theme';
+import Illustration from './Illustration';
+import type { IllustrationName } from './Illustration';
 
 export type TabKey = 'home' | 'select';
 
@@ -9,9 +11,9 @@ interface Props {
   onChange: (tab: TabKey) => void;
 }
 
-const TABS: { key: TabKey; label: string; icon: string }[] = [
-  { key: 'home', label: '홈', icon: '🏠' },
-  { key: 'select', label: '둘러보기', icon: '▦' },
+const TABS: { key: TabKey; label: string; icon: IllustrationName }[] = [
+  { key: 'home', label: '홈', icon: 'home' },
+  { key: 'select', label: '둘러보기', icon: 'browse' },
 ];
 
 export default function TabBar({ current, onChange }: Props) {
@@ -28,7 +30,9 @@ export default function TabBar({ current, onChange }: Props) {
             onPress={() => onChange(tab.key)}
             style={styles.tab}
           >
-            <Text style={[styles.icon, { color }, !active && styles.inactiveIcon]}>{tab.icon}</Text>
+            <View style={!active && styles.inactiveIcon}>
+              <Illustration name={tab.icon} size={22} color={color} />
+            </View>
             <Text style={[styles.label, { color }]}>{tab.label}</Text>
           </Pressable>
         );
@@ -46,7 +50,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   tab: { flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  icon: { fontSize: 22 },
   inactiveIcon: { opacity: 0.55 },
   label: { fontSize: fontSize.small, fontWeight: '700' },
 });

@@ -1,9 +1,9 @@
-// 말풍선 한 개.
-//  - 대화 화면: 직원 = 왼쪽 아바타 + 아래 "직원" + 회색 말풍선 / 나 = 오른쪽 연한 남색 말풍선
-//  - 결과 화면(replay): 한 줄에 [아바타] [직원/나] [말풍선] (다시 보기 목록)
+// 말풍선 한 개 (대화 화면과 결과 화면의 대화 기록이 같은 모양을 쓴다).
+//  - 직원 = 왼쪽 아바타 + 아래 "직원" + 회색 말풍선
+//  - 나 = 오른쪽 연한 남색 말풍선
 // 맞음·틀림·점수 표시는 두지 않는다 (P6).
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, fontSize, size, spacing } from '../theme';
+import { colors, fontSize, size, spacing, text as textStyle } from '../theme';
 import Avatar from './Avatar';
 
 export interface ChatMessage {
@@ -15,21 +15,9 @@ export interface ChatMessage {
 interface Props {
   who: 'npc' | 'me';
   text: string;
-  replay?: boolean; // 결과 화면의 "대화 다시 보기" 모양
 }
 
-export default function ChatBubble({ who, text, replay = false }: Props) {
-  if (replay) {
-    return (
-      <View style={styles.replayRow}>
-        {who === 'npc' ? <Avatar diameter={40} /> : <Avatar emoji="🙂" diameter={40} />}
-        <Text style={styles.replayName}>{who === 'npc' ? '직원' : '나'}</Text>
-        <View style={[styles.bubble, styles.replayBubble, who === 'npc' ? styles.npc : styles.me]}>
-          <Text style={styles.text}>{text}</Text>
-        </View>
-      </View>
-    );
-  }
+export default function ChatBubble({ who, text }: Props) {
   if (who === 'me') {
     return (
       <View style={[styles.row, styles.rowMe]}>
@@ -66,18 +54,11 @@ const styles = StyleSheet.create({
   bubble: {
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: size.radius,
+    borderRadius: size.radiusBubble,
   },
   bubbleMax: { flexShrink: 1, maxWidth: '78%' },
-  npc: { backgroundColor: colors.npcBubble },
-  me: { backgroundColor: colors.myBubble },
-  text: { fontSize: fontSize.body, color: colors.text },
-  replayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  replayName: { width: 30, fontSize: fontSize.small, color: colors.textSub },
-  replayBubble: { flex: 1 },
+  // 말하는 쪽 모서리를 조금 덜 둥글게 해서 누가 한 말인지 모양으로도 보이게 한다
+  npc: { backgroundColor: colors.npcBubble, borderTopLeftRadius: size.radiusTail },
+  me: { backgroundColor: colors.myBubble, borderBottomRightRadius: size.radiusTail },
+  text: { fontSize: fontSize.body, color: colors.text, ...textStyle.body },
 });

@@ -170,9 +170,12 @@ export default function ChatScreen({
         <Text style={styles.headerTitle}>연습</Text>
         <View style={styles.backButton} />
       </View>
-      <View style={styles.situationChip}>
-        <Text style={styles.situationText} numberOfLines={1}>
-          💬 상황 대화 | {title}
+      <View style={styles.situationRow}>
+        <View style={styles.situationChip}>
+          <Text style={styles.situationChipText}>상황 대화</Text>
+        </View>
+        <Text style={styles.situationTitle} numberOfLines={1}>
+          {title}
         </Text>
       </View>
       <Text style={styles.guide}>직원의 질문에 내 말로 답해 보세요</Text>
@@ -206,7 +209,7 @@ export default function ChatScreen({
               style={styles.input}
               value={input}
               onChangeText={handleChangeText}
-              placeholder="답을 입력하세요..."
+              placeholder="답 입력"
               placeholderTextColor={colors.textMuted}
               editable={!blocked}
             />
@@ -254,14 +257,20 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.title,
   },
-  situationChip: {
+  situationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     marginHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.softBlue,
-    borderRadius: size.radius,
   },
-  situationText: { fontSize: 16, fontWeight: '700', color: colors.title },
+  situationChip: {
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.softBlue,
+    borderRadius: size.radiusPill,
+  },
+  situationChipText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  situationTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.title },
   guide: {
     marginHorizontal: spacing.md,
     marginTop: spacing.sm,
@@ -283,7 +292,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: size.radius,
+    borderRadius: size.radiusControl,
     paddingHorizontal: spacing.md,
     fontSize: fontSize.body,
     color: colors.text,
@@ -291,7 +300,7 @@ const styles = StyleSheet.create({
   sendButton: {
     width: size.buttonHeight,
     height: size.buttonHeight,
-    borderRadius: size.radius,
+    borderRadius: size.radiusControl,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',

@@ -30,9 +30,18 @@ export const fontSize = {
 
 export const size = {
   buttonHeight: 56, // 52 이상
-  radius: 16, // 둥근 모서리
-  radiusLarge: 22,
+  radiusControl: 12, // 버튼 · 입력창
+  radiusCard: 16, // 카드 · 도움말
+  radiusBubble: 18, // 말풍선
+  radiusTail: 4, // 말풍선의 말하는 쪽 아래 모서리
+  radiusPill: 999, // 칩 · 배지
   iconBox: 56,
+} as const;
+
+// 글꼴을 새로 넣지 않고 줄 간격과 자간만 조정한다 (글꼴 추가는 [라이브러리 추가 제안])
+export const text = {
+  body: { lineHeight: 26, letterSpacing: -0.2 },
+  title: { lineHeight: 36, letterSpacing: -0.4 },
 } as const;
 
 export const spacing = {

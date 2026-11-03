@@ -42,7 +42,7 @@ export default function PrimaryButton({
 const styles = StyleSheet.create({
   base: {
     minHeight: size.buttonHeight,
-    borderRadius: size.radius,
+    borderRadius: size.radiusControl,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',

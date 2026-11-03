@@ -1,12 +1,15 @@
-// 홈 화면 (시안 1번) — 인사, "이렇게 연습해요", "오늘 연습할 상황"(listScenarios 첫 항목), 반쪽 카드 2개.
+// 홈 화면 (시안 1번) — 인사, 연습 화면 미리보기, "오늘 연습할 상황"(listScenarios 첫 항목), 음성 연습 카드.
 // 시나리오 이름은 코드에 박지 않고 api.listScenarios() 첫 항목의 title을 쓴다.
 // 사용자 이름 · 점수 · 진행률 · 학습 기록은 없다. passed · retry_count · used_fallback은 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
+import Avatar from '../components/Avatar';
+import HintCard from '../components/HintCard';
+import Illustration from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, size, spacing } from '../theme';
+import { colors, fontSize, size, spacing, text as textStyle } from '../theme';
 
 // 임시: 비난 없는 실패 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 해볼까요?';
@@ -18,16 +21,28 @@ type LoadState =
 
 interface Props {
   onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
-  onBrowse: () => void;
 }
 
-const STEPS = [
-  { icon: '👂', label: '직원 말 듣기' },
-  { icon: '💬', label: '내 말로 답하기' },
-  { icon: '💡', label: '막히면 도움말' },
-];
+// 임시: 연습 화면이 어떤 모양인지 보여주는 예시 문구. 시나리오 대사가 아니라 화면 안내용이다 (2-2).
+const PREVIEW_NPC = '무엇을 도와드릴까요?';
+const PREVIEW_HINT = '막히면 여기에 나와요';
 
-export default function HomeScreen({ onStarted, onBrowse }: Props) {
+// 직원 질문 하나와 도움말 카드 하나 — 연습 화면에서 실제로 보게 될 모습
+function PracticePreview() {
+  return (
+    <View style={styles.preview}>
+      <View style={styles.previewRow}>
+        <Avatar diameter={40} />
+        <View style={styles.previewBubble}>
+          <Text style={styles.previewText}>{PREVIEW_NPC}</Text>
+        </View>
+      </View>
+      <HintCard text={PREVIEW_HINT} pulse={0} />
+    </View>
+  );
+}
+
+export default function HomeScreen({ onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
@@ -90,7 +105,7 @@ export default function HomeScreen({ onStarted, onBrowse }: Props) {
           ]}
         >
           <View style={styles.todayIcon}>
-            <Text style={styles.todayIconText}>📄</Text>
+            <Illustration name="document" size={28} />
           </View>
           <View style={styles.todayText}>
             <Text style={styles.todayLabel}>오늘 연습할 상황</Text>
@@ -107,58 +122,25 @@ export default function HomeScreen({ onStarted, onBrowse }: Props) {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.brand}>마주침</Text>
 
-      <View style={styles.greetingRow}>
-        <Text style={styles.greeting}>오늘도 연습해볼까요?</Text>
-        <Text style={styles.building}>🏛️</Text>
-      </View>
+      <Text style={styles.greeting}>오늘도 연습해볼까요?</Text>
 
-      {/* 임시 아님: 시안의 "오늘의 연습 1/1" 자리. 숫자 · 진행 막대 없이 연습 방법만 안내한다. */}
-      <View style={styles.guideCard}>
-        <Text style={styles.guideTitle}>이렇게 연습해요</Text>
-        <View style={styles.steps}>
-          {STEPS.map((step, i) => (
-            <View key={step.label} style={styles.stepWrap}>
-              <View style={styles.step}>
-                <Text style={styles.stepIcon}>{step.icon}</Text>
-                <Text style={styles.stepLabel}>{step.label}</Text>
-              </View>
-              {i < STEPS.length - 1 && <Text style={styles.arrow}>›</Text>}
-            </View>
-          ))}
-        </View>
-      </View>
+      <PracticePreview />
 
       {renderTodayCard()}
 
-      <View style={styles.halfRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="둘러보기"
-          onPress={onBrowse}
-          style={({ pressed }) => [styles.half, pressed && styles.halfPressed]}
-        >
-          <View style={styles.halfTop}>
-            <Text style={styles.halfIcon}>▦</Text>
-            <Text style={styles.halfChevron}>›</Text>
-          </View>
-          <Text style={styles.halfTitle}>둘러보기</Text>
-          <Text style={styles.halfSub}>다른 연습 상황을 확인해요</Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="음성 연습"
-          onPress={() => Alert.alert('음성 연습은 곧 열려요', '조금만 기다려 주세요.')}
-          style={({ pressed }) => [styles.half, pressed && styles.halfPressed]}
-        >
-          <View style={styles.halfTop}>
-            <Text style={styles.halfIconEmoji}>🎤</Text>
-            <Text style={styles.halfChevron}>›</Text>
-          </View>
-          <Text style={styles.halfTitle}>음성 연습</Text>
-          <Text style={styles.halfSub}>곧 열려요</Text>
-        </Pressable>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="음성 연습"
+        onPress={() => Alert.alert('음성 연습은 곧 열려요', '조금만 기다려 주세요.')}
+        style={({ pressed }) => [styles.voiceCard, pressed && styles.voicePressed]}
+      >
+        <Illustration name="mic" size={28} />
+        <View style={styles.voiceText}>
+          <Text style={styles.voiceTitle}>음성 연습</Text>
+          <Text style={styles.voiceSub}>곧 열려요</Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -166,43 +148,39 @@ export default function HomeScreen({ onStarted, onBrowse }: Props) {
 const styles = StyleSheet.create({
   container: { padding: spacing.lg, gap: spacing.md },
   brand: { fontSize: fontSize.title, fontWeight: '800', color: colors.title },
-  greetingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  greeting: {
+    fontSize: fontSize.hero,
+    fontWeight: '800',
+    color: colors.title,
     marginVertical: spacing.sm,
+    ...textStyle.title,
   },
-  greeting: { flex: 1, fontSize: fontSize.hero, fontWeight: '800', color: colors.title },
-  building: { fontSize: 64 },
 
-  guideCard: {
-    backgroundColor: colors.softBlue,
-    borderRadius: size.radiusLarge,
+  preview: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: size.radiusCard,
     padding: spacing.md,
     gap: spacing.sm,
   },
-  guideTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
-  steps: { flexDirection: 'row', alignItems: 'center' },
-  stepWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  step: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: size.radius,
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  previewBubble: {
+    flexShrink: 1,
+    backgroundColor: colors.npcBubble,
+    borderRadius: size.radiusBubble,
+    borderTopLeftRadius: size.radiusTail,
     paddingVertical: spacing.sm,
-    paddingHorizontal: 4,
-    gap: 4,
+    paddingHorizontal: spacing.md,
   },
-  stepIcon: { fontSize: 24 },
-  stepLabel: { fontSize: 13, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  arrow: { fontSize: 22, color: colors.textMuted, paddingHorizontal: 2 },
+  previewText: { fontSize: fontSize.body, color: colors.text, ...textStyle.body },
 
   todayCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     backgroundColor: colors.primary,
-    borderRadius: size.radiusLarge,
+    borderRadius: size.radiusCard,
     padding: spacing.md,
     minHeight: 96,
   },
@@ -211,34 +189,32 @@ const styles = StyleSheet.create({
   todayIcon: {
     width: size.iconBox,
     height: size.iconBox,
-    borderRadius: 14,
+    borderRadius: size.radiusControl,
     backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  todayIconText: { fontSize: 28 },
   todayText: { flex: 1 },
   todayLabel: { fontSize: fontSize.small, color: colors.onPrimary, opacity: 0.85 },
   todayTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.onPrimary, marginTop: 2 },
   todayChevron: { fontSize: 34, color: colors.onPrimary },
 
-  halfRow: { flexDirection: 'row', gap: spacing.sm },
-  half: {
-    flex: 1,
+  voiceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: size.radiusLarge,
+    borderRadius: size.radiusCard,
     padding: spacing.md,
-    gap: 4,
+    minHeight: 80,
   },
-  halfPressed: { backgroundColor: colors.softBlue },
-  halfTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  halfIcon: { fontSize: 30, color: colors.primary },
-  halfIconEmoji: { fontSize: 28 },
-  halfChevron: { fontSize: 26, color: colors.textMuted },
-  halfTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
-  halfSub: { fontSize: fontSize.small, color: colors.textMuted },
+  voicePressed: { backgroundColor: colors.softBlue },
+  voiceText: { flex: 1 },
+  voiceTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
+  voiceSub: { fontSize: fontSize.small, color: colors.textMuted },
+  chevron: { fontSize: 26, color: colors.textMuted },
 
   notice: {
     alignItems: 'center',
@@ -246,7 +222,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: size.radiusLarge,
+    borderRadius: size.radiusCard,
     padding: spacing.lg,
   },
   noticeText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
