@@ -4,6 +4,7 @@
 // 같은 문장이 또 와도 pulse가 달라지면 강조된다.
 import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import AppText from './AppText';
 import { colors, fontSize, size, spacing } from '../theme';
 import Illustration from './Illustration';
@@ -11,9 +12,10 @@ import Illustration from './Illustration';
 interface Props {
   text: string;
   pulse: number;
+  style?: StyleProp<ViewStyle>; // 바깥 여백 덮어쓰기용 (홈 미리보기에서 marginBottom: 0)
 }
 
-export default function HintCard({ text, pulse }: Props) {
+export default function HintCard({ text, pulse, style }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -24,9 +26,9 @@ export default function HintCard({ text, pulse }: Props) {
   }, [pulse, scale]);
 
   return (
-    <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
+    <Animated.View style={[styles.card, style, { transform: [{ scale }] }]}>
       <View style={styles.titleRow}>
-        <Illustration name="bulb" size={18} />
+        <Illustration name="bulb" size={24} />
         <AppText style={styles.title}>도움말</AppText>
       </View>
       <AppText style={styles.text}>{text}</AppText>

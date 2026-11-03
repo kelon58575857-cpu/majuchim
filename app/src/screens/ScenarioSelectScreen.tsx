@@ -80,7 +80,7 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
           <View key={scenario.scenario_id} style={styles.card}>
             <View style={styles.cardTop}>
               <View style={styles.iconBox}>
-                <Illustration name={sceneIllustration(scenario.scenario_id)} size={32} />
+                <Illustration name={sceneIllustration(scenario.scenario_id)} size={60} />
               </View>
               <View style={styles.cardText}>
                 <AppText style={styles.cardTitle}>{scenario.title}</AppText>
@@ -116,7 +116,7 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
       {comingSoon.map((item) => (
         <View key={item.name} style={styles.soonCard}>
           <View style={styles.soonIcon}>
-            <Illustration name={item.icon} size={30} />
+            <Illustration name={item.icon} size={60} />
           </View>
           <AppText style={styles.soonName}>{item.name}</AppText>
           <View style={styles.badge}>
@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: size.radiusCard,
   },
-  soonIcon: { opacity: 0.5 },
+  soonIcon: { opacity: 0.75 },
   soonName: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.textMuted },
   badge: {
     backgroundColor: colors.border,

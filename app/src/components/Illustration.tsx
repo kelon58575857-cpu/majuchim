@@ -21,18 +21,18 @@ export type IllustrationName =
 
 // 파일 목록 — 그림이 오는 대로 한 줄씩 주석을 푼다
 const FILES: Partial<Record<IllustrationName, ImageSourcePropType>> = {
-  // staff: require('../../assets/illustrations/staff.png'),
-  // me: require('../../assets/illustrations/me.png'),
-  // counter: require('../../assets/illustrations/counter.png'),
-  // mic: require('../../assets/illustrations/mic.png'),
-  // bulb: require('../../assets/illustrations/bulb.png'),
-  // done: require('../../assets/illustrations/done.png'),
-  // 'tab-home': require('../../assets/illustrations/tab-home.png'),
-  // 'tab-browse': require('../../assets/illustrations/tab-browse.png'),
-  // 'scene-community-center': require('../../assets/illustrations/scene-community-center.png'),
-  // 'scene-convenience-store': require('../../assets/illustrations/scene-convenience-store.png'),
-  // 'scene-bank': require('../../assets/illustrations/scene-bank.png'),
-  // 'scene-restaurant': require('../../assets/illustrations/scene-restaurant.png'),
+  staff: require('../../assets/illustrations/staff.png'),
+  me: require('../../assets/illustrations/me.png'),
+  counter: require('../../assets/illustrations/counter.png'),
+  mic: require('../../assets/illustrations/mic.png'),
+  bulb: require('../../assets/illustrations/bulb.png'),
+  done: require('../../assets/illustrations/done.png'),
+  'tab-home': require('../../assets/illustrations/tab-home.png'),
+  'tab-browse': require('../../assets/illustrations/tab-browse.png'),
+  'scene-community-center': require('../../assets/illustrations/scene-community-center.png'),
+  'scene-convenience-store': require('../../assets/illustrations/scene-convenience-store.png'),
+  'scene-bank': require('../../assets/illustrations/scene-bank.png'),
+  'scene-restaurant': require('../../assets/illustrations/scene-restaurant.png'),
 };
 
 // 파일이 없을 때 대신 보여주는 이모지

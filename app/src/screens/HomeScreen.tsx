@@ -39,7 +39,7 @@ function PracticePreview() {
           <AppText style={styles.previewText}>{PREVIEW_NPC}</AppText>
         </View>
       </View>
-      <HintCard text={PREVIEW_HINT} pulse={0} />
+      <HintCard text={PREVIEW_HINT} pulse={0} style={{ marginBottom: 0 }} />
     </View>
   );
 }
@@ -107,7 +107,7 @@ export default function HomeScreen({ onStarted }: Props) {
           ]}
         >
           <View style={styles.todayIcon}>
-            <Illustration name={sceneIllustration(scenario.scenario_id)} size={28} />
+            <Illustration name={sceneIllustration(scenario.scenario_id)} size={52} />
           </View>
           <View style={styles.todayText}>
             <AppText style={styles.todayLabel}>오늘 연습할 상황</AppText>
@@ -136,7 +136,7 @@ export default function HomeScreen({ onStarted }: Props) {
         onPress={() => Alert.alert('음성 연습은 곧 열려요', '조금만 기다려 주세요.')}
         style={({ pressed }) => [styles.voiceCard, pressed && styles.voicePressed]}
       >
-        <Illustration name="mic" size={28} />
+        <Illustration name="mic" size={36} />
         <View style={styles.voiceText}>
           <AppText style={styles.voiceTitle}>음성 연습</AppText>
           <AppText style={styles.voiceSub}>곧 열려요</AppText>
@@ -154,7 +154,7 @@ export default function HomeScreen({ onStarted }: Props) {
         {comingSoon.map((item) => (
           <View key={item.name} style={styles.soonCard}>
             <View style={styles.soonIcon}>
-              <Illustration name={item.icon} size={28} />
+              <Illustration name={item.icon} size={56} />
             </View>
             <AppText style={styles.soonName} numberOfLines={2}>
               {item.name}
@@ -252,8 +252,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: size.radiusCard,
   },
-  soonIcon: { opacity: 0.5 },
-  soonName: { fontSize: fontSize.small, fontWeight: '700', color: colors.textMuted, textAlign: 'center' },
+  soonIcon: { opacity: 0.75 },
+  soonName: { flex: 1, fontSize: fontSize.small, fontWeight: '700', color: colors.textMuted, textAlign: 'center' },
   badge: {
     backgroundColor: colors.border,
     borderRadius: size.radiusPill,
