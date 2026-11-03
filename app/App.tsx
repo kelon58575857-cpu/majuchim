@@ -1,6 +1,7 @@
 // 화면 이동은 새 라이브러리 없이 상태값 하나로 한다.
 // 흐름: 홈 ⇄ 둘러보기(탭) → 대화 → 결과 → (홈: 홈 / 다시 연습: 대화)
 // 하단 탭바는 홈 · 둘러보기에서만 보인다 (대화 · 결과에서는 숨김).
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
@@ -11,7 +12,7 @@ import ChatScreen from './src/screens/ChatScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ResultScreen from './src/screens/ResultScreen';
 import ScenarioSelectScreen from './src/screens/ScenarioSelectScreen';
-import { colors } from './src/theme';
+import { FontsReadyContext, colors, fontFiles } from './src/theme';
 
 type Screen = 'home' | 'select' | 'chat' | 'result';
 
@@ -22,6 +23,8 @@ interface ChatStart {
 }
 
 export default function App() {
+  // 글꼴이 다 불러와지기 전(또는 실패)에는 빈 화면 대신 기존 글꼴로 먼저 보여준다.
+  const [fontsLoaded] = useFonts(fontFiles);
   const [screen, setScreen] = useState<Screen>('home');
   const [chatStart, setChatStart] = useState<ChatStart | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]); // 결과 화면에서 다시 보여줄 대화
@@ -83,11 +86,13 @@ export default function App() {
   const rootBackground = showTabs ? colors.background : colors.card;
 
   return (
-    <View style={[styles.root, { backgroundColor: rootBackground }]}>
-      <View style={styles.body}>{renderScreen()}</View>
-      {showTabs && <TabBar current={screen as 'home' | 'select'} onChange={setScreen} />}
-      <StatusBar style="dark" />
-    </View>
+    <FontsReadyContext.Provider value={fontsLoaded}>
+      <View style={[styles.root, { backgroundColor: rootBackground }]}>
+        <View style={styles.body}>{renderScreen()}</View>
+        {showTabs && <TabBar current={screen as 'home' | 'select'} onChange={setScreen} />}
+        <StatusBar style="dark" />
+      </View>
+    </FontsReadyContext.Provider>
   );
 }
 

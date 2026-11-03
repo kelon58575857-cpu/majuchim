@@ -2,6 +2,9 @@
 // 색은 KRDS(정부 디자인 시스템) 값을 쓴다. 정부 로고 · 상징 · 서비스 이름은 쓰지 않는다.
 // 쉬운 화면 원칙(plan.md 6-6): 본문 글자 17 이상, 버튼 높이 52 이상.
 
+import { createContext } from 'react';
+import type { TextStyle } from 'react-native';
+
 export const colors = {
   primary: '#063A74', // 주 남색 (주 버튼 · 오늘 연습할 상황 카드 · 보내기 · 완료 체크 · 선택된 탭)
   primaryPressed: '#042B58', // 눌렀을 때
@@ -38,7 +41,7 @@ export const size = {
   iconBox: 56,
 } as const;
 
-// 글꼴을 새로 넣지 않고 줄 간격과 자간만 조정한다 (글꼴 추가는 [라이브러리 추가 제안])
+// 줄 간격과 자간
 export const text = {
   body: { lineHeight: 26, letterSpacing: -0.2 },
   title: { lineHeight: 36, letterSpacing: -0.4 },
@@ -51,3 +54,28 @@ export const spacing = {
   lg: 24,
   xl: 32,
 } as const;
+
+// Pretendard 글꼴 (굵기별 파일). App.tsx의 useFonts에 fontFiles를 넘긴다.
+export const fonts = {
+  regular: 'Pretendard-Regular',
+  bold: 'Pretendard-Bold',
+  extraBold: 'Pretendard-ExtraBold',
+} as const;
+
+export const fontFiles = {
+  [fonts.regular]: require('../assets/fonts/Pretendard-Regular.otf'),
+  [fonts.bold]: require('../assets/fonts/Pretendard-Bold.otf'),
+  [fonts.extraBold]: require('../assets/fonts/Pretendard-ExtraBold.otf'),
+};
+
+// 글꼴을 다 불러왔는지. 불러오기 전이나 실패했을 때는 false → 기존(시스템) 글꼴로 보여준다.
+export const FontsReadyContext = createContext(false);
+
+// fontWeight → Pretendard 글꼴 이름. 커스텀 글꼴은 안드로이드에서 fontWeight가 먹지 않아 굵기별 이름이 필요하다.
+export function fontFamilyFor(weight: TextStyle['fontWeight']): string {
+  if (weight === 'bold') return fonts.bold;
+  const n = Number(weight);
+  if (n >= 800) return fonts.extraBold;
+  if (n >= 600) return fonts.bold;
+  return fonts.regular;
+}

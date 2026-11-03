@@ -4,7 +4,7 @@
 //  - passed · retry_count · used_fallback은 읽지도, 화면에 보여주지도 않는다 (P6).
 //  - 힌트는 직원 말풍선이 아니라 따로 떨어진 도움말 카드로만 보여준다 (D14).
 //  - client_ts 두 값은 Date.now() 정수이고 턴마다 새로 잰다 (4-2).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   BackHandler,
@@ -23,7 +23,7 @@ import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, size, spacing } from '../theme';
+import { FontsReadyContext, colors, fontFamilyFor, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
@@ -52,6 +52,7 @@ export default function ChatScreen({
   onBack,
   onFinish,
 }: Props) {
+  const fontsReady = useContext(FontsReadyContext);
   const [sid, setSid] = useState(sessionId);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [newMessage('npc', firstNpcText)]);
   const [hint, setHint] = useState<string | null>(null);
@@ -206,7 +207,7 @@ export default function ChatScreen({
           )}
           <View style={styles.inputRow}>
             <TextInput
-              style={styles.input}
+              style={[styles.input, fontsReady && { fontFamily: fontFamilyFor('400') }]}
               value={input}
               onChangeText={handleChangeText}
               placeholder="답 입력"
