@@ -8,7 +8,8 @@ export interface ComingSoonItem {
 }
 
 export const comingSoon: ComingSoonItem[] = [
-  { name: '편의점에서 물건 사기', icon: 'scene-convenience-store' },
-  { name: '은행 업무 보기', icon: 'scene-bank' },
+  // 장소와 할 일 사이에서만 줄이 바뀌도록, 할 일 안의 띄어쓰기는 줄바꿈 안 되는 공백( )을 쓴다.
+  { name: '편의점에서 물건 사기', icon: 'scene-convenience-store' },
+  { name: '은행 업무 보기', icon: 'scene-bank' },
   { name: '음식점에서 주문하기', icon: 'scene-restaurant' },
 ];
