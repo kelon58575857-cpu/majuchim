@@ -1,20 +1,33 @@
-// 화면 이동은 새 라이브러리 없이 상태값 하나로 한다 (홈 ↔ 시나리오 선택).
+// 화면 이동은 새 라이브러리 없이 상태값 하나로 한다.
+// 흐름: 홈 → 시나리오 선택 → 대화 → 결과 → (처음으로: 홈 | 다시 연습하기: 대화)
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, View } from 'react-native';
+import type { ScenarioInfo, StartResult } from './src/api';
+import type { ChatMessage } from './src/components/ChatBubble';
+import ChatScreen from './src/screens/ChatScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import ResultScreen from './src/screens/ResultScreen';
 import ScenarioSelectScreen from './src/screens/ScenarioSelectScreen';
 import { colors } from './src/theme';
 
-type Screen = 'home' | 'select';
+type Screen = 'home' | 'select' | 'chat' | 'result';
+
+// 대화 화면이 시작할 때 필요한 값 (시나리오 + 새로 만든 세션)
+interface ChatStart {
+  scenario: ScenarioInfo;
+  started: StartResult;
+}
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home');
+  const [chatStart, setChatStart] = useState<ChatStart | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]); // 결과 화면에서 다시 보여줄 대화
 
-  // 안드로이드 기기의 뒤로 버튼: 시나리오 선택에서는 홈으로 돌아간다.
+  // 안드로이드 기기의 뒤로 버튼: 선택·결과에서는 홈으로. (대화 화면은 ChatScreen이 직접 처리)
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'select') {
+      if (screen === 'select' || screen === 'result') {
         setScreen('home');
         return true;
       }
@@ -23,13 +36,49 @@ export default function App() {
     return () => sub.remove();
   }, [screen]);
 
+  function startChat(scenario: ScenarioInfo, started: StartResult) {
+    setChatStart({ scenario, started });
+    setScreen('chat');
+  }
+
+  function renderScreen() {
+    if (screen === 'chat' && chatStart) {
+      return (
+        <ChatScreen
+          // 세션마다 새 화면으로 시작하도록 session_id를 key로 쓴다 (다시 연습하기 때 상태 초기화)
+          key={chatStart.started.session_id}
+          scenarioId={chatStart.scenario.scenario_id}
+          title={chatStart.scenario.title}
+          sessionId={chatStart.started.session_id}
+          firstNpcText={chatStart.started.npc_text}
+          onBack={() => setScreen('select')}
+          onFinish={(finalMessages) => {
+            setMessages(finalMessages);
+            setScreen('result');
+          }}
+        />
+      );
+    }
+    if (screen === 'result' && chatStart) {
+      return (
+        <ResultScreen
+          scenarioId={chatStart.scenario.scenario_id}
+          title={chatStart.scenario.title}
+          messages={messages}
+          onRestart={(started) => startChat(chatStart.scenario, started)}
+          onHome={() => setScreen('home')}
+        />
+      );
+    }
+    if (screen === 'select') {
+      return <ScenarioSelectScreen onBack={() => setScreen('home')} onStarted={startChat} />;
+    }
+    return <HomeScreen onStart={() => setScreen('select')} />;
+  }
+
   return (
     <View style={styles.root}>
-      {screen === 'home' ? (
-        <HomeScreen onStart={() => setScreen('select')} />
-      ) : (
-        <ScenarioSelectScreen onBack={() => setScreen('home')} />
-      )}
+      {renderScreen()}
       <StatusBar style="dark" />
     </View>
   );

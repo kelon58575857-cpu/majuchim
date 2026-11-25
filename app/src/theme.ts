@@ -11,6 +11,9 @@ export const colors = {
   textSub: '#5A6385', // 보조 글자
   border: '#D5DAE6', // 테두리
   onPrimary: '#FFFFFF', // 남색 위의 글자
+  myBubble: '#CDEFEF', // 내 말풍선 (연한 청록)
+  hintBackground: '#FFF6CC', // 도움말 카드 (연한 노랑)
+  hintBorder: '#E8C94A', // 도움말 카드 테두리
 } as const;
 
 export const fontSize = {

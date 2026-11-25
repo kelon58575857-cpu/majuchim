@@ -22,14 +22,13 @@ type LoadState =
 
 interface Props {
   onBack: () => void;
+  onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
 }
 
-export default function ScenarioSelectScreen({ onBack }: Props) {
+export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
-  // 임시: 대화 화면은 다음 작업. 지금은 첫 직원 대사를 받았다는 것만 보여준다.
-  const [started, setStarted] = useState<StartResult | null>(null);
 
   const loadScenarios = useCallback(async () => {
     setLoad({ kind: 'loading' });
@@ -49,24 +48,15 @@ export default function ScenarioSelectScreen({ onBack }: Props) {
     setStarting(true);
     setStartError(false);
     try {
-      setStarted(await api.createSession({ scenario_id: scenario.scenario_id }));
+      // 세션을 만들면 대화 화면으로 넘어간다 (화면 이동은 App이 한다)
+      onStarted(scenario, await api.createSession({ scenario_id: scenario.scenario_id }));
     } catch {
       setStartError(true);
-    } finally {
       setStarting(false);
     }
   }
 
   function renderBody() {
-    if (started) {
-      // 임시 자리: 다음 작업에서 대화 화면으로 교체
-      return (
-        <View style={styles.notice}>
-          <Text style={styles.noticeTitle}>대화 화면으로 갈 준비가 됐어요</Text>
-          <Text style={styles.noticeText}>{started.npc_text}</Text>
-        </View>
-      );
-    }
     if (load.kind === 'loading') {
       return (
         <View style={styles.notice}>
