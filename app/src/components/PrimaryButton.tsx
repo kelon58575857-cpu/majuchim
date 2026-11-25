@@ -1,0 +1,59 @@
+// 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 테두리).
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { colors, fontSize, size } from '../theme';
+
+interface Props {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary';
+  disabled?: boolean;
+}
+
+export default function PrimaryButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+}: Props) {
+  const isPrimary = variant === 'primary';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.base,
+        isPrimary ? styles.primary : styles.secondary,
+        pressed && (isPrimary ? styles.primaryPressed : styles.secondaryPressed),
+        disabled && styles.disabled,
+      ]}
+    >
+      <Text style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    minHeight: size.buttonHeight,
+    borderRadius: size.radius,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primary: { backgroundColor: colors.primary },
+  primaryPressed: { backgroundColor: colors.primaryPressed },
+  secondary: {
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  secondaryPressed: { backgroundColor: colors.background },
+  disabled: { opacity: 0.5 },
+  label: { fontSize: fontSize.button, fontWeight: '700' },
+  labelPrimary: { color: colors.onPrimary },
+  labelSecondary: { color: colors.primary },
+});
