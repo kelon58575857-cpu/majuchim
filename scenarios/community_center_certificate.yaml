@@ -8,11 +8,13 @@ anchor:
 start: greeting
 
 nodes:
+  # hints: 앞은 핵심 단어, 마지막은 모범 문장 (힌트 페이딩: 모범 문장 → 핵심 단어 → 없음, ADR-003)
+  # 임시: 핵심 단어 문구는 가연 쉬운 말 검수 전
   greeting:
     npc_intent: 방문 목적을 묻는다
     required_slots: [서류종류]
     hints:
-      - 어떤 서류가 필요한지 말해보세요
+      - "핵심 단어: 등본"
       - "'등본 떼러 왔어요'라고 말해보세요"
     fallback_text: 어떤 일로 오셨어요?
     next: id_check
@@ -20,25 +22,25 @@ nodes:
   id_check:
     npc_intent: 신분증을 보여달라고 한다
     required_slots: [신분증제시]
-    hints: [신분증을 보여주면 돼요, "'여기 신분증이요'라고 말해보세요"]
+    hints: ["핵심 단어: 신분증", "'여기 신분증이요'라고 말해보세요"]
     fallback_text: 신분증 보여주시겠어요?
     next: detail
 
   detail:
     npc_intent: 몇 통이 필요한지 묻는다
     required_slots: [수량]
-    hints: [필요한 개수를 말해보세요, "'한 통이요'라고 말해보세요"]
+    hints: ["핵심 단어: 한 통", "'한 통이요'라고 말해보세요"]
     fallback_text: 몇 통 필요하세요?
     curveball:
       policy: fixed_order
       items:
         - intent: 세대원 정보를 포함할지 묻는다
           required_slots: [포함여부]
-          hints: [넣을지 뺄지 말해보세요, "'빼주세요'라고 말해보세요"]
+          hints: ["핵심 단어: 넣어주세요 · 빼주세요", "'빼주세요'라고 말해보세요"]
           fallback_text: 세대원 정보도 넣어드릴까요?
         - intent: 무인발급기 이용을 권한다
           required_slots: [수락거절]
-          hints: [좋은지 싫은지 말해보세요, "'그냥 여기서 할게요'라고 말해보세요"]
+          hints: ["핵심 단어: 네 · 그냥 여기서", "'그냥 여기서 할게요'라고 말해보세요"]
           fallback_text: 무인발급기로 하시면 더 빨라요. 그쪽으로 안내해드릴까요?
     next: done
 

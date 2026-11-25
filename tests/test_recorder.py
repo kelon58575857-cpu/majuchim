@@ -62,8 +62,8 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
     assert (first.passed, first.filled_slots, first.retry_count, first.hint_level) == (
         True, ["서류종류"], 0, 2,
     )  # fmt: skip
-    # hint_level은 답할 때 보고 있던 힌트 단계: 모범 문장(2)에서 시작해 2번 통과마다 줄어든다
-    assert [r.hint_level for r in got] == [2, 2, 1, 1, 0]
+    # hint_level은 답할 때 보고 있던 힌트 단계. 질문마다 따로라 첫 연습은 모두 모범 문장(2)
+    assert [r.hint_level for r in got] == [2, 2, 2, 2, 2]
     assert (first.used_fallback, first.prompt_version, first.model_name) == (
         True,
         "fallback",
@@ -144,7 +144,7 @@ def test_db_rules_no_raw_sql_in_engine():
 # ---- 힌트 단계 저장소 (plan.md 4-8) ----
 
 HINT_PROGRESS_COLUMNS = [
-    "participant_code", "scenario_id", "hint_stage", "correct_streak", "updated_at",
+    "participant_code", "scenario_id", "question_key", "hint_stage", "correct_streak", "updated_at",
 ]  # fmt: skip
 
 
@@ -154,13 +154,18 @@ def test_hint_progress_columns_match_the_agreed_structure():
 
 def test_sql_progress_store_saves_updates_and_loads(db_engine):
     store = SqlProgressStore(db_engine)
-    assert store.load("P-001", SID) is None
-    store.save("P-001", SID, HintProgress(hint_stage=2, correct_streak=1))
-    store.save("P-001", SID, HintProgress(hint_stage=1, correct_streak=0))
-    store.save("P-002", SID, HintProgress(hint_stage=0, correct_streak=1))
-    assert store.load("P-001", SID) == HintProgress(hint_stage=1, correct_streak=0)
-    assert store.load("P-002", SID) == HintProgress(hint_stage=0, correct_streak=1)
+    assert store.load("P-001", SID) == {}
+    store.save("P-001", SID, "greeting", HintProgress(hint_stage=2, correct_streak=1))
+    store.save("P-001", SID, "greeting", HintProgress(hint_stage=1, correct_streak=0))
+    store.save("P-001", SID, "detail#0", HintProgress(hint_stage=2, correct_streak=1))
+    store.save("P-002", SID, "greeting", HintProgress(hint_stage=0, correct_streak=1))
+    assert store.load("P-001", SID) == {
+        "greeting": HintProgress(hint_stage=1, correct_streak=0),
+        "detail#0": HintProgress(hint_stage=2, correct_streak=1),
+    }
+    assert store.load("P-002", SID) == {
+        "greeting": HintProgress(hint_stage=0, correct_streak=1)
+    }
     with Session(db_engine) as s:
-        assert (
-            len(list(s.exec(select(HintProgressRow)))) == 2
-        )  # 참여자 · 시나리오당 한 줄
+        # 참여자 · 시나리오 · 질문당 한 줄
+        assert len(list(s.exec(select(HintProgressRow)))) == 3
