@@ -4,7 +4,7 @@
 //  - passed · retry_count · used_fallback은 읽지도, 화면에 보여주지도 않는다 (P6).
 //  - 힌트는 직원 말풍선이 아니라 따로 떨어진 도움말 카드로만 보여준다 (D14).
 //  - client_ts 두 값은 Date.now() 정수이고 턴마다 새로 잰다 (4-2).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   BackHandler,
@@ -13,17 +13,17 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import AppText from '../components/AppText';
 import { ApiError, api } from '../api';
 import type { TurnRequest } from '../api';
 import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
 import PrimaryButton from '../components/PrimaryButton';
-import { colors, fontSize, size, spacing } from '../theme';
+import { FontsReadyContext, colors, fontFamilyFor, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
@@ -52,6 +52,7 @@ export default function ChatScreen({
   onBack,
   onFinish,
 }: Props) {
+  const fontsReady = useContext(FontsReadyContext);
   const [sid, setSid] = useState(sessionId);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [newMessage('npc', firstNpcText)]);
   const [hint, setHint] = useState<string | null>(null);
@@ -165,12 +166,20 @@ export default function ChatScreen({
           onPress={confirmBack}
           style={styles.backButton}
         >
-          <Text style={styles.backText}>‹ 뒤로</Text>
+          <AppText style={styles.backText}>‹</AppText>
         </Pressable>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
+        <AppText style={styles.headerTitle}>연습</AppText>
+        <View style={styles.backButton} />
       </View>
+      <View style={styles.situationRow}>
+        <View style={styles.situationChip}>
+          <AppText style={styles.situationChipText}>상황 대화</AppText>
+        </View>
+        <AppText style={styles.situationTitle} numberOfLines={1}>
+          {title}
+        </AppText>
+      </View>
+      <AppText style={styles.guide}>직원의 질문에 내 말로 답해 보세요</AppText>
 
       <FlatList
         ref={listRef}
@@ -192,30 +201,40 @@ export default function ChatScreen({
           {hint !== null && <HintCard text={hint} pulse={hintPulse} />}
           {error && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{ERROR_TEXT}</Text>
+              <AppText style={styles.errorText}>{ERROR_TEXT}</AppText>
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={handleChangeText}
-            placeholder="여기에 말을 써보세요"
-            placeholderTextColor={colors.textSub}
-            editable={!blocked}
-          />
-          <View style={styles.buttonRow}>
-            <View style={styles.buttonCell}>
-              <PrimaryButton label="보내기" disabled={blocked} onPress={() => send(input)} />
-            </View>
-            <View style={styles.buttonCell}>
-              <PrimaryButton
-                label={DONT_KNOW_TEXT}
-                variant="secondary"
-                disabled={blocked}
-                onPress={() => send('')}
-              />
-            </View>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={[styles.input, fontsReady && { fontFamily: fontFamilyFor('400') }]}
+              value={input}
+              onChangeText={handleChangeText}
+              placeholder="답 입력"
+              placeholderTextColor={colors.textMuted}
+              editable={!blocked}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="보내기"
+              disabled={blocked}
+              onPress={() => send(input)}
+              style={({ pressed }) => [
+                styles.sendButton,
+                pressed && styles.sendPressed,
+                blocked && styles.sendDisabled,
+              ]}
+            >
+              <AppText style={styles.sendIcon}>➤</AppText>
+            </Pressable>
+          </View>
+          <View style={styles.dontKnow}>
+            <PrimaryButton
+              label={DONT_KNOW_TEXT}
+              variant="secondary"
+              disabled={blocked}
+              onPress={() => send('')}
+            />
           </View>
         </View>
       )}
@@ -228,29 +247,67 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
   },
-  backButton: { minHeight: 52, justifyContent: 'center', paddingRight: spacing.sm },
-  backText: { fontSize: fontSize.button, fontWeight: '700', color: colors.primary },
-  title: { flex: 1, fontSize: fontSize.body, fontWeight: '800', color: colors.text },
+  backButton: { width: 52, minHeight: 52, justifyContent: 'center' },
+  backText: { fontSize: 36, fontWeight: '700', color: colors.primary },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: fontSize.button,
+    fontWeight: '800',
+    color: colors.title,
+  },
+  situationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginHorizontal: spacing.md,
+  },
+  situationChip: {
+    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.softBlue,
+    borderRadius: size.radiusPill,
+  },
+  situationChipText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  situationTitle: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.title },
+  guide: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    paddingBottom: spacing.sm,
+    fontSize: fontSize.small,
+    color: colors.textMuted,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   list: { flex: 1 },
   listContent: { padding: spacing.md },
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
   errorBox: { gap: spacing.sm, marginBottom: spacing.sm },
   errorText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   input: {
+    flex: 1,
     minHeight: size.buttonHeight,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: size.radius,
+    borderRadius: size.radiusControl,
     paddingHorizontal: spacing.md,
     fontSize: fontSize.body,
     color: colors.text,
-    marginBottom: spacing.sm,
   },
-  buttonRow: { flexDirection: 'row', gap: spacing.sm },
-  buttonCell: { flex: 1 },
+  sendButton: {
+    width: size.buttonHeight,
+    height: size.buttonHeight,
+    borderRadius: size.radiusControl,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendPressed: { backgroundColor: colors.primaryPressed },
+  sendDisabled: { opacity: 0.5 },
+  sendIcon: { fontSize: 22, color: colors.onPrimary },
+  dontKnow: { alignSelf: 'center', minWidth: 220 },
 });

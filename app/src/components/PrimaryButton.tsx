@@ -1,5 +1,7 @@
-// 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 테두리).
-import { Pressable, StyleSheet, Text } from 'react-native';
+// 큰 버튼 하나. 두 모양: primary(남색 바탕) / secondary(흰 바탕 + 남색 테두리).
+// trailing: 글자 뒤에 붙는 작은 표시 (예: ">")
+import { Pressable, StyleSheet } from 'react-native';
+import AppText from './AppText';
 import { colors, fontSize, size } from '../theme';
 
 interface Props {
@@ -7,6 +9,7 @@ interface Props {
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  trailing?: string;
 }
 
 export default function PrimaryButton({
@@ -14,6 +17,7 @@ export default function PrimaryButton({
   onPress,
   variant = 'primary',
   disabled = false,
+  trailing,
 }: Props) {
   const isPrimary = variant === 'primary';
   return (
@@ -29,9 +33,9 @@ export default function PrimaryButton({
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
-        {label}
-      </Text>
+      <AppText style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
+        {trailing ? `${label}  ${trailing}` : label}
+      </AppText>
     </Pressable>
   );
 }
@@ -39,8 +43,8 @@ export default function PrimaryButton({
 const styles = StyleSheet.create({
   base: {
     minHeight: size.buttonHeight,
-    borderRadius: size.radius,
-    paddingHorizontal: 24,
+    borderRadius: size.radiusControl,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -48,10 +52,10 @@ const styles = StyleSheet.create({
   primaryPressed: { backgroundColor: colors.primaryPressed },
   secondary: {
     backgroundColor: colors.card,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.primary,
   },
-  secondaryPressed: { backgroundColor: colors.background },
+  secondaryPressed: { backgroundColor: colors.softBlue },
   disabled: { opacity: 0.5 },
   label: { fontSize: fontSize.button, fontWeight: '700' },
   labelPrimary: { color: colors.onPrimary },

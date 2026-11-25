@@ -1,19 +1,21 @@
-// 시나리오 선택 화면 — api.listScenarios()로 받은 목록을 카드로 보여준다.
-// 카드에는 title만 쓴다 (ScenarioInfo = scenario_id, title). 아이콘은 모든 카드가 같은 기본 아이콘 하나
-// (시나리오별 아이콘·설명을 코드에 박지 않는다 — 2-2 확장성).
+// 둘러보기 화면 (시안 2번) — api.listScenarios()로 받은 목록을 테두리 카드로, 아래에 잠긴 카드.
+// 카드에는 title과 모든 상황 공통 칩만 쓴다 (시나리오별 설명을 코드에 박지 않는다 — 2-2 확장성).
 // 점수·진행률·횟수·passed·retry_count·used_fallback은 화면에 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import AppText from '../components/AppText';
 import { api } from '../api';
 import type { ScenarioInfo, StartResult } from '../api';
+import { comingSoon } from '../comingSoon';
+import Illustration, { sceneIllustration } from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, fontSize, size, spacing } from '../theme';
 
 // 임시: 비난 없는 실패 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 해볼까요?';
 
-// 모든 시나리오가 함께 쓰는 기본 아이콘 (이모지 글자 — 아이콘 라이브러리 없이)
-const DEFAULT_ICON = '💬';
+// 임시: 모든 상황 공통 칩. 돌발질문이 없는 시나리오가 생기면 이 문구는 맞지 않게 되므로 그때 고친다.
+const COMMON_CHIPS = ['글자로 대화', '돌발질문 있어요'];
 
 type LoadState =
   | { kind: 'loading' }
@@ -21,11 +23,10 @@ type LoadState =
   | { kind: 'ready'; scenarios: ScenarioInfo[] };
 
 interface Props {
-  onBack: () => void;
   onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
 }
 
-export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
+export default function ScenarioSelectScreen({ onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
@@ -56,94 +57,129 @@ export default function ScenarioSelectScreen({ onBack, onStarted }: Props) {
     }
   }
 
-  function renderBody() {
+  function renderScenarios() {
     if (load.kind === 'loading') {
       return (
         <View style={styles.notice}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.noticeText}>불러오고 있어요</Text>
+          <AppText style={styles.noticeText}>불러오고 있어요</AppText>
         </View>
       );
     }
     if (load.kind === 'error') {
       return (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>{ERROR_TEXT}</Text>
+          <AppText style={styles.noticeText}>{ERROR_TEXT}</AppText>
           <PrimaryButton label="다시 시도" onPress={loadScenarios} />
         </View>
       );
     }
     return (
-      <ScrollView contentContainerStyle={styles.list}>
+      <>
         {load.scenarios.map((scenario) => (
-          <Pressable
-            key={scenario.scenario_id}
-            accessibilityRole="button"
-            accessibilityLabel={scenario.title}
-            disabled={starting}
-            onPress={() => handleSelect(scenario)}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          >
-            <View style={styles.iconCircle}>
-              <Text style={styles.icon}>{DEFAULT_ICON}</Text>
+          <View key={scenario.scenario_id} style={styles.card}>
+            <View style={styles.cardTop}>
+              <View style={styles.iconBox}>
+                <Illustration name={sceneIllustration(scenario.scenario_id)} size={60} />
+              </View>
+              <View style={styles.cardText}>
+                <AppText style={styles.cardTitle}>{scenario.title}</AppText>
+                <View style={styles.chips}>
+                  {COMMON_CHIPS.map((chip) => (
+                    <View key={chip} style={styles.chip}>
+                      <AppText style={styles.chipText}>{chip}</AppText>
+                    </View>
+                  ))}
+                </View>
+              </View>
             </View>
-            <Text style={styles.cardTitle}>{scenario.title}</Text>
-          </Pressable>
-        ))}
-        {starting && <ActivityIndicator color={colors.primary} />}
-        {startError && (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>{ERROR_TEXT}</Text>
+            <PrimaryButton
+              label="연습 시작"
+              disabled={starting}
+              onPress={() => handleSelect(scenario)}
+            />
           </View>
-        )}
-      </ScrollView>
+        ))}
+        {startError && <AppText style={styles.noticeText}>{ERROR_TEXT}</AppText>}
+      </>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.backRow}>
-        <PrimaryButton label="뒤로" variant="secondary" onPress={onBack} />
-      </View>
-      <Text style={styles.title}>어떤 상황을 연습할까요?</Text>
-      {renderBody()}
-    </View>
+    <ScrollView contentContainerStyle={styles.container}>
+      <AppText style={styles.title}>둘러보기</AppText>
+      <AppText style={styles.subtitle}>연습할 상황</AppText>
+
+      {renderScenarios()}
+
+      {/* 임시: 데모용 예정 목록 (comingSoon.ts). 누를 수 없는 카드라 Pressable을 쓰지 않는다. */}
+      {comingSoon.map((item) => (
+        <View key={item.name} style={styles.soonCard}>
+          <View style={styles.soonIcon}>
+            <Illustration name={item.icon} size={60} />
+          </View>
+          <AppText style={styles.soonName}>{item.name}</AppText>
+          <View style={styles.badge}>
+            <AppText style={styles.badgeText}>준비 중</AppText>
+          </View>
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: spacing.lg },
-  backRow: { alignSelf: 'flex-start', marginBottom: spacing.lg },
-  title: {
-    fontSize: fontSize.title,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: spacing.lg,
-  },
-  list: { gap: spacing.md },
+  container: { padding: spacing.lg, gap: spacing.md },
+  title: { fontSize: fontSize.title, fontWeight: '800', color: colors.title },
+  subtitle: { fontSize: fontSize.body, color: colors.textSub, marginBottom: spacing.xs },
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: spacing.md,
-    minHeight: 72,
     padding: spacing.md,
     backgroundColor: colors.card,
-    borderRadius: size.radiusLarge,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    borderRadius: size.radiusCard,
   },
-  cardPressed: { backgroundColor: colors.background },
-  iconCircle: {
-    width: size.iconCircle,
-    height: size.iconCircle,
-    borderRadius: size.iconCircle / 2,
-    backgroundColor: colors.accent,
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  cardText: { flex: 1, gap: 6 },
+  iconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: size.radiusControl,
+    backgroundColor: colors.softBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: { fontSize: 24 },
-  cardTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  cardTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
+    backgroundColor: colors.softBlue,
+    borderRadius: size.radiusPill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  chipText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+
+  soonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.background, // 회색 (눌리지 않는 카드)
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: size.radiusCard,
+  },
+  soonIcon: { opacity: 0.75 },
+  soonName: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.textMuted },
+  badge: {
+    backgroundColor: colors.border,
+    borderRadius: size.radiusPill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  badgeText: { fontSize: 13, fontWeight: '700', color: colors.textSub },
+
   notice: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },
-  noticeTitle: { fontSize: fontSize.title, fontWeight: '800', color: colors.text },
   noticeText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
 });
