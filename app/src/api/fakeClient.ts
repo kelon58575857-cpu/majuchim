@@ -34,7 +34,7 @@ export class ApiError extends Error {
 interface FakeQuestion {
   intent: string; // 참고용 (임시)
   slots: string[][]; // 채워야 할 정보 목록 → 각 정보마다 인정 표현들 (임시)
-  hints: string[]; // 실패할 때마다 순서대로 (임시)
+  hints: string[]; // 뒤로 갈수록 구체적. 마지막이 모범 문장 (임시)
   fallbackText: string; // 직원 대사 (임시)
 }
 
@@ -99,14 +99,51 @@ const FAKE_NODES: Record<string, FakeNode> = {
 
 interface FakeSession {
   scenarioId: string;
+  participantCode: string | null;
   nodeId: string;
   phase: 'main' | 'curveball';
   curveballIndex: number;
   retryCount: number;
+  hintStage: number; // 0 = 힌트 없음, MAX_HINT_STAGE = 모범 문장 (4-4 힌트 페이딩)
+  correctStreak: number; // 지금 단계에서 연속으로 통과한 횟수
   finished: boolean;
 }
 
 const sessions = new Map<string, FakeSession>();
+
+// ---- 힌트 페이딩 (4-4 · 4-8, ADR-003) ----
+// 처음엔 모범 문장, 연속 2번 통과하면 한 단계 줄이고, 실패하면 한 단계 늘린다 (실패 규칙은 임시, Q3).
+// 서버처럼 참여자 코드가 있을 때만 단계를 기억해 다음 연습에서 이어간다 (가짜는 앱을 끄면 사라진다).
+const HINT_FADE_AFTER = 2; // 임시 (12장 Q3)
+
+const MAX_HINT_STAGE = Math.max(
+  0,
+  ...Object.values(FAKE_NODES).flatMap((node) => [
+    node.hints.length,
+    ...(node.curveballs ?? []).map((item) => item.hints.length),
+  ]),
+);
+
+const savedProgress = new Map<string, { hintStage: number; correctStreak: number }>();
+
+function progressKey(session: FakeSession): string | null {
+  return session.participantCode ? `${session.participantCode}|${session.scenarioId}` : null;
+}
+
+function saveProgress(session: FakeSession): void {
+  const key = progressKey(session);
+  if (key) {
+    savedProgress.set(key, { hintStage: session.hintStage, correctStreak: session.correctStreak });
+  }
+}
+
+// 지금 위치의 질문과 함께 보여줄 힌트. 종료했거나 단계가 0이면 null
+function hintFor(session: FakeSession): string | null {
+  if (session.finished) return null;
+  const hints = currentQuestion(session).hints;
+  const level = Math.min(session.hintStage, hints.length);
+  return level > 0 ? hints[level - 1] : null;
+}
 let sessionCounter = 0;
 
 // 임시: 새 라이브러리 없이 만드는 간단한 세션 ID (진짜는 서버가 uuid4로 만든다)
@@ -150,18 +187,29 @@ async function createSession(req: CreateSessionRequest): Promise<StartResult> {
     throw new ApiError(404, 'scenario_not_found');
   }
   const sessionId = newSessionId();
-  sessions.set(sessionId, {
+  const session: FakeSession = {
     scenarioId: req.scenario_id,
+    participantCode: req.participant_code ?? null,
     nodeId: FAKE_START,
     phase: 'main',
     curveballIndex: 0,
     retryCount: 0,
+    hintStage: MAX_HINT_STAGE, // 저장된 단계가 없으면 모범 문장부터
+    correctStreak: 0,
     finished: false,
-  });
+  };
+  const key = progressKey(session);
+  const saved = key ? savedProgress.get(key) : undefined;
+  if (saved) {
+    session.hintStage = saved.hintStage;
+    session.correctStreak = saved.correctStreak;
+  }
+  sessions.set(sessionId, session);
   return {
     session_id: sessionId,
     node_id: FAKE_START,
     npc_text: FAKE_NODES[FAKE_START].fallbackText,
+    hint: hintFor(session),
     used_fallback: true, // 가짜는 미리 쓴 대사만 쓴다
   };
 }
@@ -174,22 +222,29 @@ async function sendTurn(sessionId: string, req: TurnRequest): Promise<TurnResult
   const question = currentQuestion(session);
 
   if (!isPassed(question, req.user_text)) {
-    // 실패: 위치는 그대로, 재시도 +1, 힌트 단계 +1 (다 쓰면 마지막 힌트 반복 — 12장 Q3 임시)
+    // 실패: 위치는 그대로, 재시도 +1, 힌트 단계 +1 (모범 문장에서는 그대로 — 12장 Q3 임시)
     session.retryCount += 1;
-    const hintLevel = Math.min(session.retryCount, question.hints.length);
+    session.hintStage = Math.min(session.hintStage + 1, MAX_HINT_STAGE);
+    session.correctStreak = 0;
+    saveProgress(session);
     return {
       node_id: session.nodeId,
       npc_text: question.fallbackText, // 같은 질문을 다시 묻는다. 힌트는 섞지 않는다 (D14)
       passed: false,
-      hint: question.hints[hintLevel - 1],
+      hint: hintFor(session),
       retry_count: session.retryCount,
       finished: false,
       used_fallback: true,
     };
   }
 
-  // 통과: 다음 위치로 이동 (4-4 3번)
+  // 통과: 연속 통과 횟수를 세고, 다음 위치로 이동 (4-4 3번)
   session.retryCount = 0;
+  session.correctStreak += 1;
+  if (session.correctStreak >= HINT_FADE_AFTER) {
+    session.hintStage = Math.max(session.hintStage - 1, 0);
+    session.correctStreak = 0;
+  }
   const node = FAKE_NODES[session.nodeId];
   if (session.phase === 'main' && node.curveballs && node.curveballs.length > 0) {
     session.phase = 'curveball';
@@ -207,11 +262,12 @@ async function sendTurn(sessionId: string, req: TurnRequest): Promise<TurnResult
     if (FAKE_NODES[session.nodeId].terminal) session.finished = true;
   }
 
+  saveProgress(session);
   return {
     node_id: session.nodeId,
     npc_text: currentQuestion(session).fallbackText,
     passed: true,
-    hint: null,
+    hint: hintFor(session),
     retry_count: 0,
     finished: session.finished,
     used_fallback: true,
