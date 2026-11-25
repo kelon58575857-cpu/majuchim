@@ -1,0 +1,124 @@
+import copy
+import pathlib
+
+import pytest
+import yaml
+
+from engine import build_engine
+from engine.scenario import ScenarioFormatError, load_scenarios, validate_scenario
+
+SID = "community_center_certificate"
+SRC = yaml.safe_load(pathlib.Path(f"scenarios/{SID}.yaml").read_text(encoding="utf-8"))
+
+
+def problems_for(mutate):
+    data = copy.deepcopy(SRC)
+    mutate(data)
+    return validate_scenario(data, SID)
+
+
+def has(problems, text):
+    return any(text in p for p in problems)
+
+
+def test_real_scenarios_pass():
+    assert validate_scenario(SRC, SID) == []
+    assert set(load_scenarios("scenarios")) == {SID, "_dummy"}
+
+
+def test_rule1_scenario_name_must_match_file():
+    assert has(problems_for(lambda d: d.update(scenario="other")), "파일 이름")
+    assert validate_scenario(SRC, "other_file")  # 파일 이름 쪽이 다른 경우
+
+
+def test_rule2_every_node_needs_intent_and_fallback():
+    assert has(
+        problems_for(lambda d: d["nodes"]["greeting"].pop("npc_intent")), "npc_intent"
+    )
+    assert has(
+        problems_for(lambda d: d["nodes"]["done"].pop("fallback_text")), "fallback_text"
+    )
+
+
+def test_rule3_non_terminal_needs_slots_hints_next():
+    assert has(
+        problems_for(lambda d: d["nodes"]["greeting"].pop("required_slots")),
+        "required_slots",
+    )
+    assert has(problems_for(lambda d: d["nodes"]["greeting"].update(hints=[])), "hints")
+    assert has(problems_for(lambda d: d["nodes"]["greeting"].pop("next")), "next")
+
+
+def test_rule3_terminal_must_not_have_next():
+    assert has(
+        problems_for(lambda d: d["nodes"]["done"].update(next="greeting")), "종료 장면"
+    )
+
+
+def test_rule4_next_and_start_must_exist_and_reach_the_end():
+    assert has(
+        problems_for(lambda d: d["nodes"]["greeting"].update(next="nowhere")),
+        "nodes에 없다",
+    )
+    assert has(problems_for(lambda d: d.update(start="nowhere")), "start")
+
+    def loop(d):  # 종료 장면에 도달하지 못하는 순환
+        d["nodes"]["detail"]["next"] = "greeting"
+
+    assert has(problems_for(loop), "도달하지 못")
+
+
+def test_rule5_required_slots_must_exist_in_slots():
+    assert has(problems_for(lambda d: d["slots"].pop("수량")), "'수량'")
+
+    def curveball_slot(d):
+        d["nodes"]["detail"]["curveball"]["items"][0]["required_slots"] = ["없는슬롯"]
+
+    assert has(problems_for(curveball_slot), "'없는슬롯'")
+
+
+def test_rule6_curveball_items_need_all_four_keys():
+    for key in ("intent", "required_slots", "hints", "fallback_text"):
+        probs = problems_for(
+            lambda d, k=key: d["nodes"]["detail"]["curveball"]["items"][0].pop(k)
+        )
+        assert has(probs, key), key
+
+
+def test_rule7_only_fixed_order_policy():
+    assert has(
+        problems_for(
+            lambda d: d["nodes"]["detail"]["curveball"].update(policy="random")
+        ),
+        "fixed_order",
+    )
+
+
+def test_version_must_be_quoted_string_and_unknown_keys_rejected():
+    assert has(problems_for(lambda d: d.update(version=0.1)), "version")
+    assert has(
+        problems_for(lambda d: d["nodes"]["greeting"].update(hint=["오타"])),
+        "알 수 없는 키",
+    )
+    assert has(problems_for(lambda d: d.update(extra="x")), "알 수 없는 키")
+
+
+def test_invalid_file_stops_loading_before_engine_starts(tmp_path):
+    (tmp_path / "bad.yaml").write_text("scenario: bad\ntitle: x\n", encoding="utf-8")
+    with pytest.raises(ScenarioFormatError) as err:
+        build_engine(str(tmp_path))
+    assert "bad.yaml" in str(err.value)
+    (tmp_path / "bad.yaml").write_text("scenario: [", encoding="utf-8")
+    with pytest.raises(ScenarioFormatError):
+        load_scenarios(str(tmp_path))
+
+
+def test_dummy_scenario_runs_with_no_engine_change():
+    """완료 기준 8의 '동작' 부분: _dummy.yaml만으로 새 상황이 끝까지 돈다 (시간 측정은 수동)."""
+    eng = build_engine()
+    s = eng.start("_dummy")
+    assert s.npc_text == "무엇을 드릴까요?"
+    r1 = eng.turn(s.session_id, "우유")
+    r2 = eng.turn(s.session_id, "괜찮아요")
+    assert (r1.node_id, r2.node_id, r2.finished) == ("ask_bag", "done", True)
+    assert "_dummy" not in [i.scenario_id for i in eng.list_scenarios()]

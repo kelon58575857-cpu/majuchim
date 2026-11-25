@@ -1,0 +1,23 @@
+# 안전장치 기준 (plan.md 4-5). 값을 바꾸면 docs/decisions/ADR-002의 근거 표도 함께 확인한다.
+timeout_seconds: 2.5
+min_length: 1
+max_length: 60
+max_sentences: 2
+max_questions: 1
+# 평가 · 비난 · 재촉 · 점수를 떠올리게 하는 표현 (무오류 피드백, P6). 전문가 검토 후 보완 예정.
+forbidden_words:
+  - 틀렸
+  - 틀려
+  - 잘못
+  - 못하
+  - 왜 못
+  - 바보
+  - 한심
+  - 답답
+  - 이상해
+  - 빨리
+  - 서두르
+  - 정답
+  - 오답
+  - 점수
+  - 실패

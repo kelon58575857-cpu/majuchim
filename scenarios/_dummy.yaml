@@ -1,0 +1,30 @@
+# 확장성 확인용 가짜 시나리오 (plan.md 5-2, 완료 기준 8). 목록에는 안 나오고 start("_dummy")로만 시작한다.
+# 엔진 코드를 한 줄도 고치지 않고 이 파일만으로 새 상황이 돌아가는지 확인하는 용도다.
+scenario: _dummy
+title: 확장성 확인용 가짜 시나리오
+version: "0.1"
+start: ask_item
+
+nodes:
+  ask_item:
+    npc_intent: 무엇이 필요한지 묻는다
+    required_slots: [물건]
+    hints: [필요한 물건 이름을 말해보세요, "'우유 주세요'라고 말해보세요"]
+    fallback_text: 무엇을 드릴까요?
+    next: ask_bag
+
+  ask_bag:
+    npc_intent: 봉투가 필요한지 묻는다
+    required_slots: [봉투]
+    hints: [필요한지 아닌지 말해보세요]
+    fallback_text: 봉투 필요하세요?
+    next: done
+
+  done:
+    npc_intent: 계산을 마치고 인사한다
+    fallback_text: 감사합니다. 안녕히 가세요.
+    terminal: true
+
+slots:
+  물건: [우유, 빵, 물]
+  봉투: [네, 필요해요, 아니요, 괜찮아요]

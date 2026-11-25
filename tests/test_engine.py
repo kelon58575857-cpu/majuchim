@@ -6,8 +6,18 @@ from engine import build_engine
 from engine.contract import ScenarioNotFound, SessionFinished, SessionNotFound
 from engine.orchestrator import Orchestrator
 from engine.scenario import load_scenarios
+from engine.scoring.base import ScoreResult
 
 SID = "community_center_certificate"
+
+
+class AlwaysFail:
+    name = "fail"
+
+    def score(self, required_slots, slots, user_text):
+        return ScoreResult(passed=False, filled_slots=[])
+
+
 INPUTS = ["등본이요", "여기요", "한 통이요", "빼주세요", "그냥 여기서 할게요"]
 
 
@@ -37,7 +47,7 @@ def test_unknown_scenario_and_session():
 
 
 def test_fail_keeps_position_and_steps_hints():
-    eng = Orchestrator(load_scenarios("scenarios"), scorer=lambda q, t: False)
+    eng = Orchestrator(load_scenarios("scenarios"), scorer=AlwaysFail())
     s = eng.start(SID)
     r1, r2, r3 = (eng.turn(s.session_id, "음") for _ in range(3))
     assert [r.node_id for r in (r1, r2, r3)] == ["greeting"] * 3
@@ -60,9 +70,10 @@ def test_blank_utterance_fails_without_scoring():
 def test_list_scenarios_hides_underscore_but_start_allows(tmp_path):
     src = pathlib.Path("scenarios/community_center_certificate.yaml")
     for name in ("b_scenario", "_dummy", "a_scenario"):
-        (tmp_path / f"{name}.yaml").write_text(
-            src.read_text(encoding="utf-8"), encoding="utf-8"
+        text = src.read_text(encoding="utf-8").replace(
+            "scenario: community_center_certificate", f"scenario: {name}"
         )
+        (tmp_path / f"{name}.yaml").write_text(text, encoding="utf-8")
     eng = build_engine(str(tmp_path))
     assert [i.scenario_id for i in eng.list_scenarios()] == ["a_scenario", "b_scenario"]
     assert eng.start("_dummy").node_id == "greeting"

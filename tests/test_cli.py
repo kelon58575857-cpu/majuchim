@@ -1,0 +1,75 @@
+import cli
+from engine import build_engine
+
+SID = "community_center_certificate"
+INPUTS = ["등본이요", "여기요", "한 통이요", "빼주세요", "그냥 여기서 할게요"]
+
+
+def scripted(lines):
+    it = iter(lines)
+
+    def read(prompt):
+        try:
+            return next(it)
+        except StopIteration:
+            raise EOFError from None
+
+    return read
+
+
+def play(lines, scenario_id=SID):
+    out: list[str] = []
+    results = cli.run_session(build_engine(), scenario_id, scripted(lines), out.append)
+    return results, "\n".join(out)
+
+
+def test_full_session_shows_dev_values():
+    results, out = play(INPUTS)
+    assert [r.node_id for r in results] == [
+        "id_check",
+        "detail",
+        "detail",
+        "detail",
+        "done",
+    ]
+    assert "직원: 어떤 일로 오셨어요?" in out
+    assert "[통과]" in out and "미리쓴대사=예" in out and "(시나리오 끝)" in out
+    assert "[요약] 턴 5개, 통과 5개" in out
+
+
+def test_failed_turn_shows_hint_and_retry():
+    results, out = play(["음", "", "등본이요"])
+    assert [r.passed for r in results] == [False, False, True]
+    assert "[실패]" in out and "재시도=2" in out
+    assert (
+        "[힌트] 어떤 서류가 필요한지 말해보세요" in out
+    )  # 힌트는 직원 대사와 따로 표시
+
+
+def test_quit_and_eof_end_without_error():
+    results, out = play(["등본이요", "/quit"])
+    assert len(results) == 1 and "(시나리오 끝)" not in out
+    results, out = play([])  # 바로 입력 종료
+    assert results == [] and "(입력 종료)" in out
+
+
+def test_console_path_gives_same_scene_order_as_direct_engine():
+    """동일성 테스트의 콘솔 쪽 절반: 콘솔 진행 = 엔진 직접 호출 (API 쪽은 api 브랜치)."""
+    eng = build_engine()
+    s = eng.start(SID)
+    direct = [eng.turn(s.session_id, t).node_id for t in INPUTS]
+    results, _ = play(INPUTS)
+    assert [r.node_id for r in results] == direct
+
+
+def test_main_list_unknown_and_missing_argument(capsys):
+    assert cli.main(["--list"]) == 0
+    assert SID in capsys.readouterr().out
+    assert cli.main(["nope"]) == 2
+    assert "찾을 수 없다" in capsys.readouterr().err
+    assert cli.main([]) == 2
+
+
+def test_dummy_scenario_can_be_started_from_console():
+    results, _ = play(["우유", "괜찮아요"], scenario_id="_dummy")
+    assert results[-1].finished
