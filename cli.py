@@ -40,6 +40,8 @@ def run_session(
     write(f"[시나리오] {scenario_id}  (세션 {start.session_id[:8]})")
     write(f"직원: {start.npc_text}")
     write(f"  [시작 장면={start.node_id} 미리쓴대사={_yn(start.used_fallback)}]")
+    if start.hint:  # 힌트는 처음부터 나올 수 있다 (4-4 힌트 페이딩)
+        write(f"  [힌트] {start.hint}")
 
     results: list[TurnResult] = []
     elapsed_ms: list[int] = []

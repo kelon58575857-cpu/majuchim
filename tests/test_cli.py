@@ -37,13 +37,14 @@ def test_full_session_shows_dev_values():
     assert "[요약] 턴 5개, 통과 5개" in out
 
 
-def test_failed_turn_shows_hint_and_retry():
+def test_hint_is_shown_from_the_start_and_on_retry():
     results, out = play(["음", "", "등본이요"])
     assert [r.passed for r in results] == [False, False, True]
     assert "[실패]" in out and "재시도=2" in out
-    assert (
-        "[힌트] 어떤 서류가 필요한지 말해보세요" in out
-    )  # 힌트는 직원 대사와 따로 표시
+    lines = out.splitlines()
+    # 처음부터 모범 문장 힌트를 보여준다 (4-4 힌트 페이딩). 힌트는 직원 대사와 따로 표시
+    assert lines[1] == "직원: 어떤 일로 오셨어요?"
+    assert lines[3] == "  [힌트] '등본 떼러 왔어요'라고 말해보세요"
 
 
 def test_quit_and_eof_end_without_error():

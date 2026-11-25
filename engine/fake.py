@@ -52,6 +52,7 @@ class FakeEngine:
             session_id=session_id,
             node_id=_STEPS[0],
             npc_text=_NPC_TEXTS[_STEPS[0]],
+            hint=_HINT,  # 처음부터 힌트를 보여주는 흐름(4-4 힌트 페이딩)을 앱이 만들어 볼 수 있게
             used_fallback=False,
         )
 
