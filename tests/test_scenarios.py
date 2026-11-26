@@ -98,6 +98,37 @@ def test_rule6_curveball_items_need_all_four_keys():
         assert has(probs, key), key
 
 
+def test_re_ask_lines_are_required_for_every_question():
+    # 다시 묻기 · 되묻기 대사 (ADR-004): 다른 표현 1개 이상, 쉬운 말, 정리하는 말
+    item = lambda d: d["nodes"]["detail"]["curveball"]["items"][0]
+    for key in ("retry_texts", "easy_text", "wrap_text"):
+        assert has(problems_for(lambda d, k=key: d["nodes"]["greeting"].pop(k)), key)
+        assert has(problems_for(lambda d, k=key: item(d).pop(k)), key)
+    assert has(
+        problems_for(lambda d: d["nodes"]["greeting"].update(retry_texts=[])),
+        "retry_texts",
+    )
+    assert has(problems_for(lambda d: item(d).update(form="yesno")), "form")
+    # 종료 장면은 대사만 있으면 된다
+    assert (
+        validate_scenario(SRC, SID) == [] and "retry_texts" not in SRC["nodes"]["done"]
+    )
+
+
+def test_either_or_question_lines_must_offer_both_options():
+    def rrn(d):
+        return d["nodes"]["detail"]["curveball"]["items"][1]
+
+    assert rrn(SRC)["form"] == "choice"
+    assert has(
+        problems_for(lambda d: rrn(d).update(easy_text="뒷자리 보이게 할까요?")),
+        "양자택일",
+    )
+    assert has(
+        problems_for(lambda d: rrn(d)["retry_texts"].append("가릴까요?")), "양자택일"
+    )
+
+
 def test_rule7_only_fixed_order_policy():
     assert has(
         problems_for(

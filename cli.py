@@ -1,7 +1,7 @@
 """개발용 콘솔 — 앱 없이 대화 엔진을 글자로 직접 돌려본다 (plan.md 3-1, 6-5).
 
-API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발자 도구라서 점수 · 재시도 같은
-내부 값을 보여준다 (사용자 화면에는 보이지 않는다, P6).
+API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발자 도구라서 통과 여부 · 재시도 ·
+직원 대사 말투 같은 내부 값을 보여준다 (사용자 화면에는 보이지 않는다, P6).
 
 사용:
     uv run python cli.py community_center_certificate
@@ -25,6 +25,9 @@ from engine.npc.guardrail import load_guardrail
 from engine.npc.llm_client import build_llm_client
 
 HINT_NAMES = {3: "모범 문장", 2: "빈칸 문장", 1: "핵심 단어", 0: "힌트 없음"}
+OUTCOME_NAMES = {"pass": "통과", "clarify": "되묻기", "fail": "실패", "wrap": "정리"}
+STYLE_NAMES = {"counter": "창구 말투", "easy": "쉬운 말"}
+STEP_NAMES = {0: "처음", 1: "같은 말(천천히)", 2: "다른 표현", 3: "쉬운 말"}
 
 
 def _yn(value: bool) -> str:
@@ -68,8 +71,10 @@ def run_session(
         elapsed_ms.append(ms)
         write(f"직원: {result.npc_text}")
         write(
-            f"  [{'통과' if result.passed else '실패'}] 다음장면={result.node_id}"
-            f" 재시도={result.retry_count} 미리쓴대사={_yn(result.used_fallback)} {ms}ms"
+            f"  [{OUTCOME_NAMES[result.outcome]}] 다음장면={result.node_id}"
+            f" 재시도={result.retry_count} 말투={STYLE_NAMES[result.npc_style]}"
+            f" 대사={STEP_NAMES[result.retry_step]}"
+            f" 미리쓴대사={_yn(result.used_fallback)} {ms}ms"
         )
         if result.hint:
             write(f"  [힌트] {result.hint}")
@@ -78,9 +83,11 @@ def run_session(
             break
 
     if results:
+        counts = {k: sum(r.outcome == k for r in results) for k in OUTCOME_NAMES}
         write(
-            f"[요약] 턴 {len(results)}개, 통과 {sum(r.passed for r in results)}개, "
-            f"미리쓴대사 {sum(r.used_fallback for r in results)}개, "
+            f"[요약] 턴 {len(results)}개, "
+            + ", ".join(f"{OUTCOME_NAMES[k]} {n}개" for k, n in counts.items())
+            + f", 미리쓴대사 {sum(r.used_fallback for r in results)}개, "
             f"평균 {sum(elapsed_ms) // len(elapsed_ms)}ms, 최대 {max(elapsed_ms)}ms"
         )
     return results
@@ -103,7 +110,7 @@ def llm_bench(count: int, write: Callable[[str], None] = print) -> int:
     texts, times, fallbacks = [], [], 0
     for i in range(1, count + 1):
         began = time.monotonic()
-        line = npc.generate(intent, fallback, is_retry=False, last_user_text=None)
+        line = npc.generate(intent, fallback)
         ms = int((time.monotonic() - began) * 1000)
         times.append(ms)
         fallbacks += line.used_fallback

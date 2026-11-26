@@ -113,6 +113,52 @@ def test_blank_never_passes_and_result_shape():
     assert isinstance(scorer.score(["수량"], SLOTS, "한 통"), ScoreResult)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "뭐라고요?",
+        "네?",
+        "예?",
+        "어떻게요?",
+        "무슨 뜻이에요?",
+        "무슨 말씀이세요?",
+        "몰라요",
+        "잘 모르겠어요",
+        "다시 한 번 말씀해 주세요",
+        "천천히 말해 주세요",
+        "이해가 안 돼요",
+        "잘 안 들려요",
+        "못 알아들었어요",
+        "어려워요",
+    ],
+)
+def test_asking_back_is_detected(text):
+    r = scorer.score(["서류종류"], SLOTS, text)
+    assert (r.passed, r.clarify) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "네",
+        "음",
+        "버스 타고 왔어요",
+        "서류 떼러 왔어요",
+        "등본 말고요",
+        "네 알아들었어요",
+    ],
+)
+def test_other_failures_are_not_asking_back(text):
+    r = scorer.score(["서류종류"], SLOTS, text)
+    assert (r.passed, r.clarify) == (False, False)
+
+
+def test_a_right_answer_wins_over_asking_back():
+    # 정답 정보를 말했으면 되묻는 말이 섞여 있어도 통과 (되묻기는 통과하지 못했을 때만)
+    r = scorer.score(["서류종류"], SLOTS, "잘 모르겠는데 등본이요")
+    assert (r.passed, r.clarify) == (True, False)
+
+
 def test_same_input_always_same_result():
     results = {
         scorer.score(["서류종류"], SLOTS, "등본 말고요").model_dump_json()

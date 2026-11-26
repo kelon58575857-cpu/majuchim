@@ -57,6 +57,12 @@ def test_response_has_used_fallback_and_blank_text_is_not_422():
         f"/sessions/{sid_resp['session_id']}/turns", json={"user_text": " "}
     )
     assert r.status_code == 200 and r.json()["passed"] is False and r.json()["hint"]
+    # 말 없음은 되묻기: 직원이 쉬운 말로 다시 말한다 (4-2 · 4-4)
+    assert {k: r.json()[k] for k in ("outcome", "npc_style", "retry_step")} == {
+        "outcome": "clarify",
+        "npc_style": "easy",
+        "retry_step": 3,
+    }
 
 
 def test_start_response_carries_first_hint():

@@ -1,7 +1,17 @@
 """대화 진행 관리 — plan.md 4-4 동작 규칙.
 
-채점은 규칙 채점기(scoring/rule.py). 직원 대사는 AI 생성기가 있으면 AI, 없으면 fallback_text.
+채점은 규칙 채점기(scoring/rule.py). 직원 대사는 AI 생성기가 있으면 AI, 없으면 시나리오에 미리 쓴 대사.
 힌트 단계는 첫 연습에서 모범 문장, 그 뒤로는 이용자가 고른 단계로 고정한다 (ADR-004).
+
+한 턴은 넷 중 하나다 (ADR-004):
+  통과   다음 질문으로 간다. 새 질문은 창구 말투로 처음 묻는다.
+  되묻기 "뭐예요?" · "네?" · 말 없음처럼 못 알아들었다는 신호. 실패로 세지 않는다.
+         직원이 쉬운 말(창구 용어 + 쉬운 풀이)로 다시 말한다. 힌트 단계는 그대로.
+  실패   질문과 다른 대답. 다시 묻는 순서: 1번째 같은 말 다시(천천히) → 2번째 다른 표현 → 3번째 쉬운 말.
+         한 번 쉬운 말로 바꾸면 그 질문이 끝날 때까지 쉬운 말.
+  정리   한 질문에서 통과하지 못한 턴(실패 + 되묻기)이 MAX_TRIES번 쌓이면
+         직원이 정리하는 말을 하고 다음 질문으로 넘어간다. 같은 자리에서 끝없이 맴돌지 않게.
+언제 어떤 말로 다시 말할지는 AI가 아니라 이 코드가 정한다 (P3).
 """
 
 import logging
@@ -16,6 +26,8 @@ from engine.contract import (
     HINT_MODEL,
     HINT_NONE,
     ClientTimestamps,
+    NpcStyle,
+    Outcome,
     ScenarioInfo,
     ScenarioNotFound,
     SessionFinished,
@@ -33,17 +45,29 @@ from engine.scoring.rule import RuleScorer
 logger = logging.getLogger(__name__)
 
 HINT_STAGES = (HINT_NONE, HINT_KEYWORD, HINT_BLANK, HINT_MODEL)
+# 임시 (12장 Q12): 한 질문에서 통과하지 못한 턴(실패 + 되묻기)이 이만큼 쌓이면 정리하고 넘어간다
+MAX_TRIES = 4
+
+# 직원 대사 단계 (TurnResult.retry_step)
+STEP_FIRST = 0  # 처음 묻기 (창구 말투)
+STEP_REPEAT = 1  # 같은 말 다시 — 음성에서는 천천히
+STEP_REPHRASE = 2  # 다른 표현 (같은 수준의 창구 말투)
+STEP_EASY = 3  # 쉬운 말 (창구 용어 + 쉬운 풀이)
 
 
 @dataclass(frozen=True)
 class Question:
-    """현재 질문 — 장면의 기본 질문 또는 돌발질문 하나 (plan.md 4-4)."""
+    """현재 질문 — 장면의 기본 질문 또는 돌발질문 하나 (plan.md 4-4). 종료 장면은 대사만 있다."""
 
     key: str  # 장면 의도(질문)를 가리키는 키 — 기본 질문은 node_id, 돌발질문은 node_id#번호
     intent: str
     required_slots: list[str]
     hints: Hints | None  # 종료 장면에는 없다
     fallback_text: str
+    form: str = "open"  # open 자기 말로 답하기 · choice 둘 중 하나 고르기
+    retry_texts: tuple[str, ...] = ()  # 다른 표현 (종료 장면에는 없다)
+    easy_text: str = ""  # 쉬운 말 (종료 장면에는 없다)
+    wrap_text: str = ""  # 정리하고 넘어가는 말 (종료 장면에는 없다)
 
 
 class Said(NamedTuple):
@@ -64,9 +88,14 @@ class _Session:
     turn_index: int = 0
     phase: str = "main"  # main | curveball
     curveball_index: int = 0
-    retry_count: int = 0
     hint_stage: int = HINT_MODEL  # 이번 연습 동안 고정 (4-4)
     finished: bool = False
+    # 지금 질문에서의 상태 — 다음 질문으로 가면 처음으로 돌아간다
+    retry_count: int = 0  # 실패 횟수 (되묻기는 세지 않는다)
+    tries: int = 0  # 통과하지 못한 턴 수 (실패 + 되묻기) — MAX_TRIES에 닿으면 정리
+    easy: bool = False  # 쉬운 말로 바꿨는가 — 바꾼 뒤에는 이 질문 동안 쉬운 말
+    clarified: bool = False  # 되묻기(또는 말 없음)가 있었는가
+    last_said: Said | None = None  # 이 질문을 마지막으로 물은 말 (같은 말 다시 하기용)
 
 
 class Orchestrator:
@@ -113,7 +142,8 @@ class Orchestrator:
         )
         session_id = str(uuid.uuid4())
         self._sessions[session_id] = session
-        said = self._say(session, is_retry=False, last_user_text=None)
+        said = self._ask_first(session, last_user_text=None)
+        session.last_said = said
         # start는 기록을 남기지 않는다. 기록은 사용자 발화가 있는 turn부터 (plan.md 4-4)
         return StartResult(
             session_id=session_id,
@@ -137,20 +167,53 @@ class Orchestrator:
         question = self._question(session)
         graded_node_id = session.node_id  # 기록의 node_id는 채점한 장면
         curveball_intent = question.intent if session.phase == "curveball" else None
-        # plan.md 4-4: 빈 발화·공백만 있는 발화는 채점하지 않고 실패로 본다
         result = self._scorer.score(
             question.required_slots, session.scenario.slots, user_text
         )
-        passed = bool(user_text.strip()) and result.passed
-        if passed:
-            session.retry_count = 0
-            self._advance(session)
-        else:
-            # 실패해도 힌트 단계는 바꾸지 않는다 (이용자가 고른 단계로 고정, 4-4)
-            session.retry_count += 1
+        blank = not user_text.strip()
+        passed = not blank and result.passed
+        # 말이 없거나("잘 모르겠어요" 버튼 포함) 되묻는 말이면 못 알아들었다는 신호다
+        asked_back = not passed and (blank or result.clarify)
+        clarified = (
+            session.clarified or asked_back
+        )  # 기록용: 이 질문에서 되묻기가 있었는가
 
-        hint = self._hint(session)
-        said = self._say(session, is_retry=not passed, last_user_text=user_text)
+        outcome: Outcome
+        style: NpcStyle = "counter"
+        if passed:
+            outcome, step, failures = "pass", STEP_FIRST, 0
+            self._next_question(session)
+            said = asked = self._ask_first(session, user_text)
+        else:
+            session.tries += 1
+            if not asked_back:
+                session.retry_count += 1
+            failures = session.retry_count
+            if session.tries >= MAX_TRIES:
+                # 같은 질문에서 맴돌지 않게 직원이 정리하고 다음 질문으로 넘어간다
+                outcome, step = "wrap", STEP_FIRST
+                self._next_question(session)
+                asked = self._ask_first(session, user_text)
+                said = asked._replace(text=f"{question.wrap_text} {asked.text}")
+            elif asked_back:
+                # 되묻기는 실패가 아니다. 쉬운 말로 다시 말하고, 이 질문 동안 쉬운 말을 유지한다
+                outcome, step, style = "clarify", STEP_EASY, "easy"
+                session.easy = session.clarified = True
+                said = asked = self._easy(question)
+            else:
+                outcome = "fail"
+                step = STEP_EASY if session.easy else min(failures, STEP_EASY)
+                if step == STEP_EASY:
+                    session.easy, style = True, "easy"
+                    said = asked = self._easy(question)
+                elif step == STEP_REPEAT:
+                    said = asked = session.last_said or self._fallback(
+                        question.fallback_text
+                    )
+                else:
+                    said = asked = self._rephrase(session, question, user_text)
+        session.last_said = asked  # 정리하는 말은 빼고, 질문을 물은 말만 기억한다
+
         self._record(
             session,
             TurnEvent(
@@ -165,11 +228,11 @@ class Orchestrator:
                 npc_text=said.text,
                 used_fallback=said.used_fallback,
                 passed=passed,
-                filled_slots=result.filled_slots if user_text.strip() else [],
+                filled_slots=[] if blank else result.filled_slots,
                 scorer_used=self._scorer.name,
                 # 기록의 hint_level은 사용자가 이번에 답할 때 보고 있던 힌트 단계 (plan.md 4-6)
                 hint_level=session.hint_stage,
-                retry_count=session.retry_count,
+                retry_count=failures,
                 client_npc_output_end=client_ts.npc_output_end if client_ts else None,
                 client_user_input_start=client_ts.user_input_start
                 if client_ts
@@ -177,16 +240,24 @@ class Orchestrator:
                 prompt_version=said.prompt_version,
                 model_name=said.model_name,
                 latency_ms=int((time.monotonic() - started) * 1000),
+                outcome=outcome,
+                clarified=clarified,
+                npc_style=style,
+                retry_step=step,
+                question_key=question.key,
             ),
         )
         return TurnResult(
             node_id=session.node_id,
             npc_text=said.text,
             passed=passed,
-            hint=hint,
+            hint=self._hint(session),
             retry_count=session.retry_count,
             finished=session.finished,
             used_fallback=said.used_fallback,
+            outcome=outcome,
+            npc_style=style,
+            retry_step=step,
         )
 
     def _stage_for(
@@ -237,17 +308,45 @@ class Orchestrator:
         except Exception:  # 기록이 실패해도 대화는 계속한다 (plan.md 4-6)
             logger.exception("기록기 호출 실패 — 대화는 계속한다")
 
-    def _say(
-        self, session: _Session, is_retry: bool, last_user_text: str | None
-    ) -> Said:
-        """직원 대사를 만든다. 생성기가 없거나 실패하면 시나리오에 미리 쓴 대사를 쓴다."""
+    @staticmethod
+    def _fallback(text: str) -> Said:
+        return Said(text, True, "fallback", "none")
+
+    def _ask_first(self, session: _Session, last_user_text: str | None) -> Said:
+        """지금 위치의 질문을 창구 말투로 처음 묻는다 (종료 장면이면 마무리 인사)."""
         question = self._question(session)
         if self._npc is None:
-            return Said(question.fallback_text, True, "fallback", "none")
+            return self._fallback(question.fallback_text)
         line = self._npc.generate(
-            question.intent, question.fallback_text, is_retry, last_user_text
+            question.intent,
+            question.fallback_text,
+            last_user_text=last_user_text,
+            form=question.form,
         )
         return Said(line.text, line.used_fallback, line.prompt_version, line.model_name)
+
+    def _rephrase(
+        self, session: _Session, question: Question, last_user_text: str
+    ) -> Said:
+        """같은 뜻을 다른 표현으로 다시 묻는다 (같은 수준의 창구 말투, 질문 모양 유지)."""
+        alternative = (
+            question.retry_texts[0] if question.retry_texts else question.fallback_text
+        )
+        if self._npc is None:
+            return self._fallback(alternative)
+        line = self._npc.generate(
+            question.intent,
+            alternative,
+            rephrase=True,
+            last_user_text=last_user_text,
+            prev_npc_text=session.last_said.text if session.last_said else None,
+            form=question.form,
+        )
+        return Said(line.text, line.used_fallback, line.prompt_version, line.model_name)
+
+    def _easy(self, question: Question) -> Said:
+        """쉬운 말로 다시 말한다. 뜻이 틀리면 안 되므로 시나리오 파일에 검수해 둔 문장을 그대로 쓴다."""
+        return self._fallback(question.easy_text)
 
     def _question(self, session: _Session) -> Question:
         node = session.scenario.nodes[session.node_id]
@@ -259,6 +358,10 @@ class Orchestrator:
                 item.required_slots,
                 item.hints,
                 item.fallback_text,
+                item.form,
+                tuple(item.retry_texts),
+                item.easy_text,
+                item.wrap_text,
             )
         return Question(
             session.node_id,
@@ -266,7 +369,17 @@ class Orchestrator:
             node.required_slots,
             node.hints,
             node.fallback_text,
+            node.form,
+            tuple(node.retry_texts),
+            node.easy_text or "",
+            node.wrap_text or "",
         )
+
+    def _next_question(self, session: _Session) -> None:
+        """다음 질문으로 간다. 질문마다의 상태(실패 · 쉬운 말 · 되묻기)는 처음으로."""
+        session.retry_count = session.tries = 0
+        session.easy = session.clarified = False
+        self._advance(session)
 
     def _advance(self, session: _Session) -> None:
         node = session.scenario.nodes[session.node_id]

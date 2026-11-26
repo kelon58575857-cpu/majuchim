@@ -41,6 +41,15 @@ class TurnEvent(SQLModel, table=True):
     prompt_version: str  # 예: npc_v1 (미리 쓴 대사만 썼으면 fallback)
     model_name: str  # LLM 모델 이름 (LLM 미사용 시 none)
     latency_ms: int  # 엔진 처리 시간 (LLM 대기 포함 — 임시 해석, 문서 빈칸)
+    outcome: (
+        str  # pass 통과 · clarify 되묻기 · fail 실패 · wrap 정리하고 넘어감 (ADR-004)
+    )
+    clarified: bool  # 이 질문에서 되묻기(또는 침묵)가 있었는가 — '되묻고 통과'를 가린다
+    npc_style: str  # 이번에 나간 직원 대사 말투: counter · easy
+    retry_step: (
+        int  # 이번에 나간 직원 대사: 0 처음 · 1 같은 말 · 2 다른 표현 · 3 쉬운 말
+    )
+    question_key: str  # 채점한 질문 — 기본 질문은 node_id, 돌발질문은 node_id#번호
     created_at: dt.datetime = Field(
         default_factory=lambda: dt.datetime.now(dt.UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

@@ -4,10 +4,15 @@
 """
 
 import pathlib
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+from engine.npc.guardrail import is_choice_question
+
+# 다시 묻기 · 되묻기에 쓰는 대사 (ADR-004): 질문 모양 · 다른 표현 · 쉬운 말 · 정리하고 넘어가기
+_SPEECH_KEYS = {"form", "retry_texts", "easy_text", "wrap_text"}
 _NODE_KEYS = {
     "npc_intent",
     "required_slots",
@@ -16,8 +21,12 @@ _NODE_KEYS = {
     "next",
     "terminal",
     "curveball",
-}
-_ITEM_KEYS = {"intent", "required_slots", "hints", "fallback_text"}
+} | _SPEECH_KEYS
+_ITEM_KEYS = {"intent", "required_slots", "hints", "fallback_text"} | _SPEECH_KEYS
+_FORMS = (
+    "open",
+    "choice",
+)  # open 자기 말로 답하는 질문 · choice 둘 중 하나를 고르는 질문
 _TOP_KEYS = {"scenario", "title", "version", "anchor", "start", "nodes", "slots"}
 # 힌트 단계별 문구 (4-4): 모범 문장 · 빈칸 문장(빈칸 낱말 쉬운 풀이 포함) · 핵심 단어
 _HINT_KEYS = ("model", "blank", "keyword")
@@ -48,6 +57,12 @@ class CurveballItem(_Strict):
     required_slots: list[str]
     hints: Hints
     fallback_text: str
+    form: Literal["open", "choice"] = "open"
+    retry_texts: list[str]  # 다른 표현으로 다시 묻기 (같은 수준의 창구 말투)
+    easy_text: (
+        str  # 쉬운 말로 다시 말하기 (창구 용어 + 쉬운 풀이, 검수한 문장 그대로 쓴다)
+    )
+    wrap_text: str  # 다시 묻기 상한에 걸리면 직원이 정리하고 넘어가는 말
 
 
 class Curveball(_Strict):
@@ -63,6 +78,10 @@ class Node(_Strict):
     next: str | None = None
     terminal: bool = False
     curveball: Curveball | None = None
+    form: Literal["open", "choice"] = "open"
+    retry_texts: list[str] = []  # 아래 셋은 종료 장면에는 없다
+    easy_text: str | None = None
+    wrap_text: str | None = None
 
 
 class Scenario(_Strict):
@@ -110,6 +129,29 @@ def _check_hints(where: str, hints: object, problems: list[str]) -> None:
         problems.append(f"{where}: hints.blank에 빈칸 자리 {BLANK_MARK}가 없다")
 
 
+def _check_speech(where: str, q: dict, problems: list[str]) -> None:
+    """다시 묻기 · 되묻기 대사 (ADR-004). 양자택일 질문은 바꿔 말해도 둘 중 하나를 고르는 모양이어야 한다."""
+    form = q.get("form", "open")
+    if form not in _FORMS:
+        problems.append(f"{where}: form은 open 또는 choice여야 한다")
+    if not _text_list(q.get("retry_texts")) or not q.get("retry_texts"):
+        problems.append(f"{where}: retry_texts는 1개 이상이어야 한다")
+    for key in ("easy_text", "wrap_text"):
+        if not _text(q.get(key)):
+            problems.append(f"{where}: {key}가 없다")
+    if form == "choice":
+        lines = [
+            q.get("fallback_text"),
+            q.get("easy_text"),
+            *(q.get("retry_texts") or []),
+        ]
+        for line in lines:
+            if _text(line) and not is_choice_question(line):
+                problems.append(
+                    f"{where}: 양자택일 질문인데 '{line}'이 '~할까요, ~할까요?' 모양이 아니다"
+                )
+
+
 def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -> None:
     if not isinstance(cb, dict):
         problems.append(f"{where}: curveball은 매핑이어야 한다")
@@ -138,6 +180,7 @@ def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -
             problems.append(f"{w}: required_slots가 없다")
         else:
             _check_slot_names(w, item["required_slots"], slots, problems)
+        _check_speech(w, item, problems)
 
 
 def _check_node(
@@ -164,6 +207,7 @@ def _check_node(
             problems.append(f"{where}: hints가 없다")
         else:
             _check_hints(where, node["hints"], problems)
+        _check_speech(where, node, problems)
         nxt = node.get("next")
         if not _text(nxt):
             problems.append(f"{where}: next가 없다")

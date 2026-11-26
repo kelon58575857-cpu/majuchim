@@ -1,5 +1,5 @@
 # engine/contract.py
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, StrictInt
 
@@ -8,6 +8,11 @@ HINT_NONE = 0  # 힌트 없음
 HINT_KEYWORD = 1  # 핵심 단어
 HINT_BLANK = 2  # 빈칸 문장 + 빈칸 낱말의 쉬운 풀이
 HINT_MODEL = 3  # 모범 문장
+
+# 한 턴의 결과 (4-4): pass 통과 · clarify 되묻기(실패 아님) · fail 실패 · wrap 정리하고 넘어감
+Outcome = Literal["pass", "clarify", "fail", "wrap"]
+# 직원 대사 말투 (4-4): counter 창구 말투 · easy 쉬운 말 (못 알아들었을 때)
+NpcStyle = Literal["counter", "easy"]
 
 
 class ScenarioInfo(BaseModel):
@@ -39,6 +44,9 @@ class TurnResult(BaseModel):
     retry_count: int  # 현재 질문에서 실패한 횟수 (통과하면 0으로 초기화)
     finished: bool  # 시나리오 종료 여부
     used_fallback: bool  # 미리 쓴 대사로 대체했는가 (화면 표시 X)
+    outcome: Outcome  # 이번 턴의 결과 (화면 표시 X)
+    npc_style: NpcStyle  # 직원 대사 말투
+    retry_step: int  # 0 처음 묻기 · 1 같은 말 다시(천천히) · 2 다른 표현 · 3 쉬운 말
 
 
 class ScenarioNotFound(Exception): ...

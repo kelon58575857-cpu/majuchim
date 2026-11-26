@@ -23,14 +23,32 @@ def load_guardrail(path: str = "config/guardrail.yaml") -> GuardrailConfig:
     return GuardrailConfig(**data)
 
 
+_CHOICE = re.compile(r"요\s*[,，].+[?？]\s*$")
+
+
+def is_choice_question(text: str) -> bool:
+    """둘 중 하나를 고르는 질문 모양인가: '~할까요, ~할까요?' 또는 '아니면' (ADR-004).
+
+    바꿔 말하다가 예/아니요 질문("~할까요?")이 되면, 뜻을 모르고 하는 "네"가 다시 대답이 된다.
+    """
+    t = text.strip()
+    return "아니면" in t or bool(_CHOICE.search(t))
+
+
 def _count_sentences(text: str) -> int:
     return len([s for s in re.split(r"(?<=[.!?。])\s*", text.strip()) if s.strip()])
 
 
 def check_npc_output(
-    raw: str, elapsed_seconds: float, config: GuardrailConfig
+    raw: str,
+    elapsed_seconds: float,
+    config: GuardrailConfig,
+    choice_form: bool = False,
 ) -> tuple[str | None, str | None]:
-    """(통과한 직원 대사, None) 또는 (None, 걸린 검사 이름)을 돌려준다."""
+    """(통과한 직원 대사, None) 또는 (None, 걸린 검사 이름)을 돌려준다.
+
+    choice_form이면 둘 중 하나를 고르는 질문 모양도 검사한다 (ADR-004).
+    """
     if elapsed_seconds > config.timeout_seconds:  # 시간
         return None, "timeout"
     try:  # 형식
@@ -48,4 +66,6 @@ def check_npc_output(
         return None, "questions"
     if any(word in text for word in config.forbidden_words):  # 금칙어
         return None, "forbidden_word"
+    if choice_form and not is_choice_question(text):  # 질문 모양 (양자택일 유지)
+        return None, "choice_form"
     return text, None

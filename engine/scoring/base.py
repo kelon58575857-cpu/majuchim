@@ -13,6 +13,9 @@ class ScoreResult(BaseModel):
     passed: bool  # 현재 질문의 꼭 말해야 할 정보를 모두 채웠는가
     filled_slots: list[str]  # 채운 슬롯 이름 (기록의 filled_slots, 4-4 규칙 5)
     uncertain: bool = False  # 규칙으로 판단하기 어려운가 (AI 채점기로 넘길 신호, 12월)
+    clarify: bool = (
+        False  # 통과하지 못했고, 질문을 못 알아들었다는 말인가 (되묻기, ADR-004)
+    )
 
 
 class Scorer(Protocol):

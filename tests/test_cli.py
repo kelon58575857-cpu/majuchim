@@ -40,7 +40,9 @@ def test_full_session_shows_dev_values():
 def test_hint_is_shown_from_the_start_and_on_retry():
     results, out = play(["음", "", "등본이요"])
     assert [r.passed for r in results] == [False, False, True]
-    assert "[실패]" in out and "재시도=2" in out
+    assert "[실패]" in out and "대사=같은 말(천천히)" in out
+    assert "[되묻기]" in out and "말투=쉬운 말" in out and "재시도=1" in out
+    assert "통과 1개, 되묻기 1개, 실패 1개, 정리 0개" in out
     lines = out.splitlines()
     # 처음부터 모범 문장 힌트를 보여준다 (4-4 힌트 페이딩). 힌트는 직원 대사와 따로 표시
     assert lines[1] == "직원: 어떻게 오셨어요?"

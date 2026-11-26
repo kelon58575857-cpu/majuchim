@@ -14,6 +14,10 @@ nodes:
       blank: "'___ 주세요'라고 해 보세요 (___: 소에서 짠 하얀 마실 것)"
       keyword: "넣을 말: 우유"
     fallback_text: 무엇을 드릴까요?
+    retry_texts:
+      - 뭐 찾으세요?
+    easy_text: 사고 싶은 물건을 여쭤본 거예요. 무엇이 필요하세요?
+    wrap_text: 우유로 드릴게요.
     next: ask_bag
 
   ask_bag:
@@ -24,6 +28,10 @@ nodes:
       blank: "'봉투는 ___'라고 해 보세요 (___: 필요 없다는 뜻의 말)"
       keyword: "넣을 말: 네 또는 괜찮아요"
     fallback_text: 봉투 필요하세요?
+    retry_texts:
+      - 봉투 드릴까요?
+    easy_text: 물건 담을 비닐봉투가 필요한지 여쭤본 거예요. 봉투 드릴까요?
+    wrap_text: 봉투 없이 드릴게요.
     next: done
 
   done:

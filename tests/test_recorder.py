@@ -17,7 +17,8 @@ COLUMNS = [
     "id", "session_id", "participant_code", "turn_index", "scenario_id", "scenario_version",
     "node_id", "curveball_intent", "user_text", "npc_text", "used_fallback", "passed",
     "filled_slots", "scorer_used", "hint_level", "retry_count", "client_npc_output_end",
-    "client_user_input_start", "prompt_version", "model_name", "latency_ms", "created_at",
+    "client_user_input_start", "prompt_version", "model_name", "latency_ms",
+    "outcome", "clarified", "npc_style", "retry_step", "question_key", "created_at",
 ]  # fmt: skip
 
 
@@ -73,6 +74,13 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
     )
     assert first.npc_text == "신분증 보여주시겠어요?"  # 사용자에게 실제로 나간 대사
     assert first.latency_ms >= 0 and first.created_at is not None
+    # 채점한 질문 키: 기본 질문은 node_id, 돌발질문은 node_id#번호
+    assert [r.question_key for r in got] == [
+        "greeting", "id_check", "detail", "detail#0", "detail#1",
+    ]  # fmt: skip
+    assert {(r.outcome, r.clarified, r.npc_style, r.retry_step) for r in got} == {
+        ("pass", False, "counter", 0)
+    }
 
 
 def test_failed_turn_records_retry_and_hint_level(db_engine):
@@ -80,10 +88,22 @@ def test_failed_turn_records_retry_and_hint_level(db_engine):
     s = eng.start(SID)
     eng.turn(s.session_id, "음")
     eng.turn(s.session_id, "   ")
-    a, b = rows(db_engine)
+    eng.turn(s.session_id, "등본이요")
+    a, b, c = rows(db_engine)
     # 첫 연습이라 모범 문장(3)을 보고 답했고, 실패해도 힌트 단계는 바뀌지 않는다
     assert (a.passed, a.retry_count, a.hint_level, a.filled_slots) == (False, 1, 3, [])
-    assert (b.passed, b.retry_count, b.hint_level, b.user_text) == (False, 2, 3, "   ")
+    assert (a.outcome, a.npc_style, a.retry_step) == ("fail", "counter", 1)
+    # 말 없음은 되묻기: 실패 횟수는 그대로, 직원은 쉬운 말
+    assert (b.passed, b.retry_count, b.hint_level, b.user_text) == (False, 1, 3, "   ")
+    assert (b.outcome, b.clarified, b.npc_style, b.retry_step) == (
+        "clarify",
+        True,
+        "easy",
+        3,
+    )
+    # 되묻고 나서 통과: clarified로 '혼자 통과'와 가른다
+    assert (c.outcome, c.clarified, c.question_key) == ("pass", True, "greeting")
+    assert not a.clarified
 
 
 def test_client_timestamps_and_participant_code_are_stored(db_engine):
