@@ -7,6 +7,7 @@ API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발�
     uv run python cli.py community_center_certificate
     uv run python cli.py --list
     uv run python cli.py _dummy --no-db        # 기록을 파일에 남기지 않음
+    uv run python cli.py community_center_certificate --hint 2   # 힌트 단계를 골라 시작
     uv run python cli.py --llm-bench 10        # 실제 LLM으로 대사 10번 만들어 다양성 · 응답 시간 측정
 대화 중에 /quit 을 입력하거나 Ctrl+C 를 누르면 끝낸다. 그냥 엔터는 '빈 발화'로 처리된다.
 """
@@ -23,6 +24,8 @@ from engine.npc.generator import NpcGenerator
 from engine.npc.guardrail import load_guardrail
 from engine.npc.llm_client import build_llm_client
 
+HINT_NAMES = {3: "모범 문장", 2: "빈칸 문장", 1: "핵심 단어", 0: "힌트 없음"}
+
 
 def _yn(value: bool) -> str:
     return "예" if value else "아니오"
@@ -34,13 +37,17 @@ def run_session(
     read: Callable[[str], str] = input,
     write: Callable[[str], None] = print,
     participant_code: str | None = None,
+    hint_choice: int | None = None,
 ) -> list[TurnResult]:
     """시나리오 하나를 처음부터 끝까지(또는 /quit까지) 진행하고 턴 결과 목록을 돌려준다."""
-    start = engine.start(scenario_id, participant_code)
+    start = engine.start(scenario_id, participant_code, hint_choice)
     write(f"[시나리오] {scenario_id}  (세션 {start.session_id[:8]})")
     write(f"직원: {start.npc_text}")
-    write(f"  [시작 장면={start.node_id} 미리쓴대사={_yn(start.used_fallback)}]")
-    if start.hint:  # 힌트는 처음부터 나올 수 있다 (4-4 힌트 페이딩)
+    write(
+        f"  [시작 장면={start.node_id} 힌트단계={start.hint_stage}"
+        f"({HINT_NAMES[start.hint_stage]}) 미리쓴대사={_yn(start.used_fallback)}]"
+    )
+    if start.hint:  # 힌트는 처음부터 나올 수 있다 (4-4)
         write(f"  [힌트] {start.hint}")
 
     results: list[TurnResult] = []
@@ -125,6 +132,12 @@ def main(argv: list[str] | None = None) -> int:
         "--participant", help="참여자 코드 (시범 사용 구분용, 개발 중에는 생략)"
     )
     parser.add_argument(
+        "--hint",
+        type=int,
+        choices=[3, 2, 1, 0],
+        help="힌트 단계 (3 모범 문장, 2 빈칸 문장, 1 핵심 단어, 0 없음). 생략하면 첫 연습처럼 모범 문장",
+    )
+    parser.add_argument(
         "--no-db",
         action="store_true",
         help="기록을 메모리 DB에만 남기고 파일을 만들지 않는다",
@@ -148,7 +161,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{info.scenario_id}  -  {info.title}")
         return 0 if args.list else 2
     try:
-        run_session(engine, args.scenario_id, participant_code=args.participant)
+        run_session(
+            engine,
+            args.scenario_id,
+            participant_code=args.participant,
+            hint_choice=args.hint,
+        )
     except ScenarioNotFound:
         print(f"시나리오 '{args.scenario_id}'를 찾을 수 없다. 목록:", file=sys.stderr)
         for info in engine.list_scenarios():

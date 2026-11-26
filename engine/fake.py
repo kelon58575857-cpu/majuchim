@@ -8,6 +8,8 @@ import uuid
 from dataclasses import dataclass
 
 from engine.contract import (
+    HINT_MODEL,
+    HINT_NONE,
     ClientTimestamps,
     ScenarioInfo,
     ScenarioNotFound,
@@ -42,17 +44,25 @@ class FakeEngine:
         return [ScenarioInfo(scenario_id=FAKE_SCENARIO_ID, title="가짜 시나리오")]
 
     def start(
-        self, scenario_id: str, participant_code: str | None = None
+        self,
+        scenario_id: str,
+        participant_code: str | None = None,
+        hint_choice: int | None = None,
     ) -> StartResult:
         if scenario_id != FAKE_SCENARIO_ID:
             raise ScenarioNotFound(scenario_id)
         session_id = str(uuid.uuid4())
         self._sessions[session_id] = _FakeSession()
+        stage = (
+            HINT_MODEL if hint_choice is None else hint_choice
+        )  # 첫 연습은 모범 문장 (4-4)
         return StartResult(
             session_id=session_id,
             node_id=_STEPS[0],
             npc_text=_NPC_TEXTS[_STEPS[0]],
-            hint=_HINT,  # 처음부터 힌트를 보여주는 흐름(4-4 힌트 페이딩)을 앱이 만들어 볼 수 있게
+            # 처음부터 힌트를 보여주는 흐름(4-4)을 앱이 만들어 볼 수 있게. '힌트 없음'을 고르면 없음
+            hint=None if stage == HINT_NONE else _HINT,
+            hint_stage=stage,
             used_fallback=False,
         )
 

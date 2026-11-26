@@ -4,7 +4,7 @@ from api.main import app
 from engine import build_engine
 
 SID = "community_center_certificate"
-INPUTS = ["등본이요", "여기요", "한 통이요", "빼주세요", "그냥 여기서 할게요"]
+INPUTS = ["등본이요", "여기요", "한 통이요", "회사에 낼 거예요", "안 나오게 해 주세요"]
 client = TestClient(app)
 
 
@@ -62,8 +62,21 @@ def test_response_has_used_fallback_and_blank_text_is_not_422():
 def test_start_response_carries_first_hint():
     # 약속 v0.1: 첫 질문과 함께 보여줄 힌트를 시작 응답에 싣는다 (4-1 · 4-4 힌트 페이딩)
     started = client.post("/sessions", json={"scenario_id": SID}).json()
-    assert started["hint"] == "'등본 떼러 왔어요'라고 말해보세요"
+    assert (
+        started["hint"]
+        == "무슨 일로 왔는지 묻는 말이에요. '등본 떼러 왔어요'라고 해 보세요"
+    )
     assert started["hint"] not in started["npc_text"]  # 직원 대사와 따로 (D14)
+    assert started["hint_stage"] == 3  # 고른 단계가 없는 첫 연습은 모범 문장
+
+
+def test_start_with_hint_choice_and_its_validation():
+    r = client.post("/sessions", json={"scenario_id": SID, "hint_choice": 0})
+    assert r.status_code == 200
+    assert (r.json()["hint_stage"], r.json()["hint"]) == (0, None)
+    for bad in (4, -1, "2", 1.5):
+        body = {"scenario_id": SID, "hint_choice": bad}
+        assert client.post("/sessions", json=body).status_code == 422, bad
 
 
 def test_client_ts_is_strict():

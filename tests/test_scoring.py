@@ -57,11 +57,35 @@ def test_malgo_means_not_that_one():
 
 
 @pytest.mark.parametrize(
-    "text", ["아니요", "빼주세요", "빼고요", "괜찮아요", "네 괜찮아요"]
+    "text",
+    [
+        "빼 주세요",
+        "빼고요",
+        "괜찮아요",
+        "네 괜찮아요",
+        "필요 없어요",
+        "안 나오게 해 주세요",
+    ],
 )
 def test_refusal_expressions_are_exempt_from_negation(text):
     # 정답 표현 자체가 거절 · 제외를 뜻하는 경우 (4-4 예외)
-    assert passed(["포함여부"], text) or passed(["수락거절"], text)
+    assert passed(["뒷자리선택"], text)
+
+
+def test_bare_yes_or_no_does_not_answer_either_or_or_open_questions():
+    # 돌발질문은 양자택일 · 열린 질문이라 "네" · "아니요"만으로는 어느 쪽인지 알 수 없다
+    for text in ("네", "아니요"):
+        assert not passed(["뒷자리선택"], text)
+        assert not passed(["제출처"], text)
+    assert passed(["뒷자리선택"], "네 나오게 해 주세요")
+    assert passed(["제출처"], "회사 아니고 학교요")
+    assert not passed(["제출처"], "회사 아니고요")  # 부정된 곳만 말함
+
+
+def test_colloquial_forms_and_yes_without_id():
+    assert passed(["신분증제시"], "여깄어요")
+    assert not passed(["신분증제시"], "네")  # 건네는 말이 없다
+    assert not passed(["신분증제시"], "네 신분증 없어요")
 
 
 def test_quantity_and_other_slots():
@@ -69,7 +93,8 @@ def test_quantity_and_other_slots():
     assert passed(["수량"], "1통이요")
     assert passed(["신분증제시"], "여기 있어요")
     assert passed(["신분증제시"], "여기요")
-    assert passed(["수락거절"], "그냥 여기서 할게요")
+    assert passed(["제출처"], "회사에 낼 거예요")
+    assert passed(["뒷자리선택"], "안 나오게 해 주세요")
     assert not passed(["수량"], "음")
     assert not passed(["서류종류"], "한 통이요")  # 다른 정보만 말함
 

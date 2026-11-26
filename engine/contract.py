@@ -3,6 +3,12 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, StrictInt
 
+# 힌트 단계 (4-4): 첫 연습은 모범 문장, 그 뒤로는 이용자가 고른 단계로 고정한다
+HINT_NONE = 0  # 힌트 없음
+HINT_KEYWORD = 1  # 핵심 단어
+HINT_BLANK = 2  # 빈칸 문장 + 빈칸 낱말의 쉬운 풀이
+HINT_MODEL = 3  # 모범 문장
+
 
 class ScenarioInfo(BaseModel):
     scenario_id: str  # 시나리오 ID (파일 이름과 같음)
@@ -21,6 +27,7 @@ class StartResult(BaseModel):
     node_id: str  # 시작 장면 ID
     npc_text: str  # 직원의 첫 대사
     hint: str | None  # 첫 질문과 함께 보여줄 도움말 (힌트 단계 0이면 None, 4-4)
+    hint_stage: int  # 이번 연습의 힌트 단계 (0~3, 4-4)
     used_fallback: bool  # 미리 쓴 대사로 대체했는가 (화면 표시 X)
 
 
@@ -47,7 +54,10 @@ class DialogueEngine(Protocol):
     def list_scenarios(self) -> list[ScenarioInfo]: ...
 
     def start(
-        self, scenario_id: str, participant_code: str | None = None
+        self,
+        scenario_id: str,
+        participant_code: str | None = None,
+        hint_choice: int | None = None,
     ) -> StartResult: ...
 
     def turn(

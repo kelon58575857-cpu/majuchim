@@ -1,17 +1,20 @@
 """대화 진행 관리 — plan.md 4-4 동작 규칙.
 
 채점은 규칙 채점기(scoring/rule.py). 직원 대사는 AI 생성기가 있으면 AI, 없으면 fallback_text.
-힌트는 처음부터 모범 문장을 주고, 연속으로 통과할수록 줄인다 (힌트 페이딩, ADR-003).
-힌트 단계는 장면 의도(질문) 단위로 관리해 직원 표현이 바뀌어도 유지된다.
+힌트 단계는 첫 연습에서 모범 문장, 그 뒤로는 이용자가 고른 단계로 고정한다 (ADR-004).
 """
 
 import logging
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from engine.contract import (
+    HINT_BLANK,
+    HINT_KEYWORD,
+    HINT_MODEL,
+    HINT_NONE,
     ClientTimestamps,
     ScenarioInfo,
     ScenarioNotFound,
@@ -22,16 +25,14 @@ from engine.contract import (
 )
 from engine.db import TurnEvent
 from engine.npc.generator import NpcGenerator
-from engine.recorder import HintProgress, ProgressStore, Recorder
-from engine.scenario import Scenario
+from engine.recorder import ChoiceStore, Recorder
+from engine.scenario import Hints, Scenario
 from engine.scoring.base import Scorer
 from engine.scoring.rule import RuleScorer
 
 logger = logging.getLogger(__name__)
 
-HINT_FADE_AFTER = (
-    2  # 임시 (plan.md 12장 Q3): 연속으로 이만큼 통과하면 힌트 단계를 하나 줄인다
-)
+HINT_STAGES = (HINT_NONE, HINT_KEYWORD, HINT_BLANK, HINT_MODEL)
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ class Question:
     key: str  # 장면 의도(질문)를 가리키는 키 — 기본 질문은 node_id, 돌발질문은 node_id#번호
     intent: str
     required_slots: list[str]
-    hints: list[str]
+    hints: Hints | None  # 종료 장면에는 없다
     fallback_text: str
 
 
@@ -64,8 +65,7 @@ class _Session:
     phase: str = "main"  # main | curveball
     curveball_index: int = 0
     retry_count: int = 0
-    # 질문 키 → 힌트 단계 · 연속 통과 횟수 (없는 질문은 모범 문장부터, 4-4)
-    progress: dict[str, HintProgress] = field(default_factory=dict)
+    hint_stage: int = HINT_MODEL  # 이번 연습 동안 고정 (4-4)
     finished: bool = False
 
 
@@ -76,13 +76,13 @@ class Orchestrator:
         scorer: Scorer | None = None,
         recorder: Recorder | None = None,
         npc_generator: NpcGenerator | None = None,
-        progress_store: ProgressStore | None = None,
+        choice_store: ChoiceStore | None = None,
     ) -> None:
         self._scenarios = scenarios
         self._scorer: Scorer = scorer if scorer is not None else RuleScorer()
         self._recorder = recorder
         self._npc = npc_generator
-        self._progress = progress_store
+        self._choices = choice_store
         self._sessions: dict[str, _Session] = {}
 
     def list_scenarios(self) -> list[ScenarioInfo]:
@@ -94,8 +94,13 @@ class Orchestrator:
         ]
 
     def start(
-        self, scenario_id: str, participant_code: str | None = None
+        self,
+        scenario_id: str,
+        participant_code: str | None = None,
+        hint_choice: int | None = None,
     ) -> StartResult:
+        if hint_choice is not None and hint_choice not in HINT_STAGES:
+            raise ValueError(f"hint_choice는 0~3이어야 한다: {hint_choice}")
         scenario = self._scenarios.get(scenario_id)
         if scenario is None:
             raise ScenarioNotFound(scenario_id)
@@ -104,8 +109,8 @@ class Orchestrator:
             scenario_id=scenario_id,
             node_id=scenario.start,
             participant_code=participant_code,
+            hint_stage=self._stage_for(participant_code, scenario_id, hint_choice),
         )
-        self._load_progress(session)
         session_id = str(uuid.uuid4())
         self._sessions[session_id] = session
         said = self._say(session, is_retry=False, last_user_text=None)
@@ -115,6 +120,7 @@ class Orchestrator:
             node_id=session.node_id,
             npc_text=said.text,
             hint=self._hint(session),
+            hint_stage=session.hint_stage,
             used_fallback=said.used_fallback,
         )
 
@@ -136,24 +142,12 @@ class Orchestrator:
             question.required_slots, session.scenario.slots, user_text
         )
         passed = bool(user_text.strip()) and result.passed
-        # 기록의 hint_level은 사용자가 이번에 답할 때 보고 있던 힌트 단계 (plan.md 4-6)
-        progress = self._progress_of(session, question)
-        shown_hint_level = progress.hint_stage
-
         if passed:
             session.retry_count = 0
-            progress.correct_streak += 1
-            if progress.correct_streak >= HINT_FADE_AFTER:  # 연속 통과 → 한 단계 줄임
-                progress.hint_stage = max(progress.hint_stage - 1, 0)
-                progress.correct_streak = 0
-        else:
-            session.retry_count += 1
-            # 실패하면 지적 없이 한 단계 올린다. 모범 문장에서는 그대로 반복 (임시, Q3)
-            progress.hint_stage = min(progress.hint_stage + 1, len(question.hints))
-            progress.correct_streak = 0
-        self._save_progress(session, question.key, progress)
-        if passed:
             self._advance(session)
+        else:
+            # 실패해도 힌트 단계는 바꾸지 않는다 (이용자가 고른 단계로 고정, 4-4)
+            session.retry_count += 1
 
         hint = self._hint(session)
         said = self._say(session, is_retry=not passed, last_user_text=user_text)
@@ -173,7 +167,8 @@ class Orchestrator:
                 passed=passed,
                 filled_slots=result.filled_slots if user_text.strip() else [],
                 scorer_used=self._scorer.name,
-                hint_level=shown_hint_level,
+                # 기록의 hint_level은 사용자가 이번에 답할 때 보고 있던 힌트 단계 (plan.md 4-6)
+                hint_level=session.hint_stage,
                 retry_count=session.retry_count,
                 client_npc_output_end=client_ts.npc_output_end if client_ts else None,
                 client_user_input_start=client_ts.user_input_start
@@ -194,52 +189,44 @@ class Orchestrator:
             used_fallback=said.used_fallback,
         )
 
-    def _progress_of(self, session: _Session, question: Question) -> HintProgress:
-        """질문 하나의 힌트 단계. 처음 만나는 질문은 모범 문장(힌트 개수 = 가장 높은 단계)부터."""
-        progress = session.progress.get(question.key)
-        if progress is None:
-            progress = HintProgress(hint_stage=len(question.hints), correct_streak=0)
-            session.progress[question.key] = progress
-        return progress
+    def _stage_for(
+        self, participant_code: str | None, scenario_id: str, hint_choice: int | None
+    ) -> int:
+        """이번 연습의 힌트 단계 (4-4 · 4-8).
+
+        고른 단계가 오면 그 단계로 하고, 참여자 코드가 있으면 저장한다.
+        안 오면 저장된 단계를 쓰고, 그것도 없으면 첫 연습이라 모범 문장.
+        저장 · 불러오기가 실패해도 대화는 시작한다.
+        """
+        if hint_choice is not None:
+            if self._choices is not None and participant_code is not None:
+                try:
+                    self._choices.save(participant_code, scenario_id, hint_choice)
+                except Exception:
+                    logger.exception("힌트 단계 저장 실패 — 대화는 계속한다")
+            return hint_choice
+        if self._choices is not None and participant_code is not None:
+            try:
+                saved = self._choices.load(participant_code, scenario_id)
+            except Exception:
+                logger.exception("힌트 단계 불러오기 실패 — 모범 문장으로 시작한다")
+                saved = None
+            if saved in HINT_STAGES:
+                return saved
+        return HINT_MODEL
 
     def _hint(self, session: _Session) -> str | None:
         """지금 위치의 질문과 함께 보여줄 힌트. 종료했거나 힌트 단계가 0이면 None."""
-        if session.finished:
+        if session.finished or session.hint_stage == HINT_NONE:
             return None
-        question = self._question(session)
-        level = self._progress_of(session, question).hint_stage
-        return question.hints[level - 1] if level > 0 else None
-
-    def _load_progress(self, session: _Session) -> None:
-        """저장된 질문별 힌트 단계를 불러온다. 없거나 실패하면 모범 문장부터 (4-4)."""
-        if self._progress is None or session.participant_code is None:
-            return
-        try:
-            saved = self._progress.load(session.participant_code, session.scenario_id)
-        except Exception:  # 불러오기가 실패해도 대화는 시작한다
-            logger.exception("힌트 단계 불러오기 실패 — 모범 문장부터 시작한다")
-            return
-        limits = _hint_counts(session.scenario)
-        for key, p in saved.items():
-            if key not in limits:  # 시나리오에서 사라진 질문은 버린다
-                continue
-            session.progress[key] = HintProgress(
-                hint_stage=min(max(p.hint_stage, 0), limits[key]),
-                correct_streak=min(max(p.correct_streak, 0), HINT_FADE_AFTER - 1),
-            )
-
-    def _save_progress(
-        self, session: _Session, question_key: str, progress: HintProgress
-    ) -> None:
-        """매 턴 그 질문의 힌트 단계를 저장한다. 참여자 코드가 없으면 저장하지 않는다 (4-8)."""
-        if self._progress is None or session.participant_code is None:
-            return
-        try:
-            self._progress.save(
-                session.participant_code, session.scenario_id, question_key, progress
-            )
-        except Exception:  # 저장이 실패해도 대화는 계속한다
-            logger.exception("힌트 단계 저장 실패 — 대화는 계속한다")
+        hints = self._question(session).hints
+        if hints is None:
+            return None
+        return {
+            HINT_MODEL: hints.model,
+            HINT_BLANK: hints.blank,
+            HINT_KEYWORD: hints.keyword,
+        }[session.hint_stage]
 
     def _record(self, session: _Session, event: TurnEvent) -> None:
         session.turn_index += 1
@@ -294,16 +281,3 @@ class Orchestrator:
             session.phase = "main"
             session.curveball_index = 0
             session.finished = session.scenario.nodes[session.node_id].terminal
-
-
-def _hint_counts(scenario: Scenario) -> dict[str, int]:
-    """질문 키 → 그 질문의 힌트 개수 (가장 높은 힌트 단계)."""
-    counts: dict[str, int] = {}
-    for node_id, node in scenario.nodes.items():
-        if node.terminal:
-            continue
-        counts[node_id] = len(node.hints)
-        if node.curveball is not None:
-            for i, item in enumerate(node.curveball.items):
-                counts[f"{node_id}#{i}"] = len(item.hints)
-    return counts

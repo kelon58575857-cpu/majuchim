@@ -19,6 +19,9 @@ _NODE_KEYS = {
 }
 _ITEM_KEYS = {"intent", "required_slots", "hints", "fallback_text"}
 _TOP_KEYS = {"scenario", "title", "version", "anchor", "start", "nodes", "slots"}
+# 힌트 단계별 문구 (4-4): 모범 문장 · 빈칸 문장(빈칸 낱말 쉬운 풀이 포함) · 핵심 단어
+_HINT_KEYS = ("model", "blank", "keyword")
+BLANK_MARK = "___"  # 빈칸 문장에서 비운 자리
 
 
 class ScenarioFormatError(Exception):
@@ -34,10 +37,16 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Hints(_Strict):
+    model: str  # 모범 문장 (힌트 단계 3)
+    blank: str  # 빈칸 문장 + 빈칸 낱말의 쉬운 풀이 (힌트 단계 2)
+    keyword: str  # 핵심 단어 (힌트 단계 1)
+
+
 class CurveballItem(_Strict):
     intent: str
     required_slots: list[str]
-    hints: list[str]
+    hints: Hints
     fallback_text: str
 
 
@@ -50,7 +59,7 @@ class Node(_Strict):
     npc_intent: str
     fallback_text: str
     required_slots: list[str] = []
-    hints: list[str] = []
+    hints: Hints | None = None  # 종료 장면에는 없다
     next: str | None = None
     terminal: bool = False
     curveball: Curveball | None = None
@@ -85,6 +94,22 @@ def _check_slot_names(
             problems.append(f"{where}: required_slots의 '{name}'가 slots에 없다")
 
 
+def _check_hints(where: str, hints: object, problems: list[str]) -> None:
+    """힌트는 단계별 문구 3개(model · blank · keyword)를 모두 가진다. 빈칸 문장에는 ___ 자리가 있다."""
+    if not isinstance(hints, dict):
+        problems.append(
+            f"{where}: hints는 model · blank · keyword를 가진 매핑이어야 한다"
+        )
+        return
+    for key in sorted(set(hints) - set(_HINT_KEYS)):
+        problems.append(f"{where}: hints에 알 수 없는 키 '{key}'")
+    for key in _HINT_KEYS:
+        if not _text(hints.get(key)):
+            problems.append(f"{where}: hints.{key}가 없다")
+    if _text(hints.get("blank")) and BLANK_MARK not in hints["blank"]:
+        problems.append(f"{where}: hints.blank에 빈칸 자리 {BLANK_MARK}가 없다")
+
+
 def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -> None:
     if not isinstance(cb, dict):
         problems.append(f"{where}: curveball은 매핑이어야 한다")
@@ -105,9 +130,10 @@ def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -
         for key in ("intent", "fallback_text"):  # 규칙 6
             if not _text(item.get(key)):
                 problems.append(f"{w}: {key}가 없다")
-        # 임시 (문서 빈칸): hints 최소 1개는 4-3에 명시되지 않았지만, 비면 힌트를 줄 수 없다
-        if not _text_list(item.get("hints")) or not item.get("hints"):
-            problems.append(f"{w}: hints는 1개 이상이어야 한다")
+        if "hints" not in item:
+            problems.append(f"{w}: hints가 없다")
+        else:
+            _check_hints(w, item["hints"], problems)
         if "required_slots" not in item:
             problems.append(f"{w}: required_slots가 없다")
         else:
@@ -134,8 +160,10 @@ def _check_node(
             problems.append(f"{where}: required_slots가 없다")
         else:
             _check_slot_names(where, node["required_slots"], slots, problems)
-        if not _text_list(node.get("hints")) or not node.get("hints"):
-            problems.append(f"{where}: hints는 1개 이상이어야 한다")
+        if "hints" not in node:
+            problems.append(f"{where}: hints가 없다")
+        else:
+            _check_hints(where, node["hints"], problems)
         nxt = node.get("next")
         if not _text(nxt):
             problems.append(f"{where}: next가 없다")

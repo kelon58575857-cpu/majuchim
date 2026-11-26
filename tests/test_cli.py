@@ -2,7 +2,7 @@ import cli
 from engine import build_engine
 
 SID = "community_center_certificate"
-INPUTS = ["등본이요", "여기요", "한 통이요", "빼주세요", "그냥 여기서 할게요"]
+INPUTS = ["등본이요", "여기요", "한 통이요", "회사에 낼 거예요", "안 나오게 해 주세요"]
 
 
 def scripted(lines):
@@ -32,7 +32,7 @@ def test_full_session_shows_dev_values():
         "detail",
         "done",
     ]
-    assert "직원: 어떤 일로 오셨어요?" in out
+    assert "직원: 어떻게 오셨어요?" in out
     assert "[통과]" in out and "미리쓴대사=예" in out and "(시나리오 끝)" in out
     assert "[요약] 턴 5개, 통과 5개" in out
 
@@ -43,8 +43,20 @@ def test_hint_is_shown_from_the_start_and_on_retry():
     assert "[실패]" in out and "재시도=2" in out
     lines = out.splitlines()
     # 처음부터 모범 문장 힌트를 보여준다 (4-4 힌트 페이딩). 힌트는 직원 대사와 따로 표시
-    assert lines[1] == "직원: 어떤 일로 오셨어요?"
-    assert lines[3] == "  [힌트] '등본 떼러 왔어요'라고 말해보세요"
+    assert lines[1] == "직원: 어떻게 오셨어요?"
+    assert (
+        lines[3]
+        == "  [힌트] 무슨 일로 왔는지 묻는 말이에요. '등본 떼러 왔어요'라고 해 보세요"
+    )
+
+
+def test_chosen_hint_stage_is_used_and_shown():
+    out: list[str] = []
+    cli.run_session(
+        build_engine(), SID, scripted(["등본이요"]), out.append, hint_choice=0
+    )
+    assert "힌트단계=0(힌트 없음)" in out[2]
+    assert not any("[힌트]" in line for line in out)
 
 
 def test_quit_and_eof_end_without_error():

@@ -49,6 +49,19 @@ def test_rule3_non_terminal_needs_slots_hints_next():
     assert has(problems_for(lambda d: d["nodes"]["greeting"].pop("next")), "next")
 
 
+def test_hints_need_model_blank_keyword_and_a_blank_mark():
+    greeting = lambda d: d["nodes"]["greeting"]
+    assert has(problems_for(lambda d: greeting(d)["hints"].pop("blank")), "hints.blank")
+    assert has(
+        problems_for(lambda d: greeting(d)["hints"].update(blank="빈칸이 없는 문장")),
+        "___",
+    )
+    assert has(
+        problems_for(lambda d: greeting(d)["hints"].update(extra="x")), "알 수 없는 키"
+    )
+    assert has(problems_for(lambda d: greeting(d).update(hints=["옛 목록"])), "매핑")
+
+
 def test_rule3_terminal_must_not_have_next():
     assert has(
         problems_for(lambda d: d["nodes"]["done"].update(next="greeting")), "종료 장면"

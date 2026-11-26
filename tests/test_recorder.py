@@ -4,14 +4,14 @@ import re
 from sqlmodel import Session, select
 
 from engine.contract import ClientTimestamps
-from engine.db import HintProgressRow, TurnEvent, make_engine
+from engine.db import HintChoiceRow, TurnEvent, make_engine
 from engine.orchestrator import Orchestrator
-from engine.recorder import HintProgress, SqlProgressStore, SqlRecorder
+from engine.recorder import SqlChoiceStore, SqlRecorder
 from engine.scenario import load_scenarios
 from engine.scoring.base import ScoreResult
 
 SID = "community_center_certificate"
-INPUTS = ["등본이요", "여기요", "한 통이요", "빼주세요", "그냥 여기서 할게요"]
+INPUTS = ["등본이요", "여기요", "한 통이요", "회사에 낼 거예요", "안 나오게 해 주세요"]
 # plan.md 4-6의 칸 (이름 · 순서까지 같아야 한다: 바꾸려면 8장 절차)
 COLUMNS = [
     "id", "session_id", "participant_code", "turn_index", "scenario_id", "scenario_version",
@@ -51,19 +51,21 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
         "detail",
     ]
     assert [r.curveball_intent for r in got] == [
-        None, None, None, "세대원 정보를 포함할지 묻는다", "무인발급기 이용을 권한다",
+        None, None, None,
+        "등본을 어디에 낼 건지 묻는다",
+        "주민등록번호 뒷자리를 나오게 할지 안 나오게 할지 묻는다",
     ]  # fmt: skip
     first = got[0]
     assert (first.scenario_id, first.scenario_version, first.scorer_used) == (
         SID,
-        "0.1",
+        "0.2",
         "rule",
     )
     assert (first.passed, first.filled_slots, first.retry_count, first.hint_level) == (
-        True, ["서류종류"], 0, 2,
+        True, ["서류종류"], 0, 3,
     )  # fmt: skip
-    # hint_level은 답할 때 보고 있던 힌트 단계. 질문마다 따로라 첫 연습은 모두 모범 문장(2)
-    assert [r.hint_level for r in got] == [2, 2, 2, 2, 2]
+    # hint_level은 답할 때 보고 있던 힌트 단계. 고른 단계가 없는 첫 연습은 모두 모범 문장(3)
+    assert [r.hint_level for r in got] == [3, 3, 3, 3, 3]
     assert (first.used_fallback, first.prompt_version, first.model_name) == (
         True,
         "fallback",
@@ -79,9 +81,9 @@ def test_failed_turn_records_retry_and_hint_level(db_engine):
     eng.turn(s.session_id, "음")
     eng.turn(s.session_id, "   ")
     a, b = rows(db_engine)
-    # 처음부터 모범 문장(2단계)을 보고 답했고, 실패해도 모범 문장에서 더 올라가지 않는다
-    assert (a.passed, a.retry_count, a.hint_level, a.filled_slots) == (False, 1, 2, [])
-    assert (b.passed, b.retry_count, b.hint_level, b.user_text) == (False, 2, 2, "   ")
+    # 첫 연습이라 모범 문장(3)을 보고 답했고, 실패해도 힌트 단계는 바뀌지 않는다
+    assert (a.passed, a.retry_count, a.hint_level, a.filled_slots) == (False, 1, 3, [])
+    assert (b.passed, b.retry_count, b.hint_level, b.user_text) == (False, 2, 3, "   ")
 
 
 def test_client_timestamps_and_participant_code_are_stored(db_engine):
@@ -141,31 +143,22 @@ def test_db_rules_no_raw_sql_in_engine():
         assert not found, f"{f}: 직접 SQL 금지 (7-4 DB 규칙 1): {found.group()}"
 
 
-# ---- 힌트 단계 저장소 (plan.md 4-8) ----
+# ---- 힌트 단계 선택 저장소 (plan.md 4-8) ----
 
-HINT_PROGRESS_COLUMNS = [
-    "participant_code", "scenario_id", "question_key", "hint_stage", "correct_streak", "updated_at",
-]  # fmt: skip
+HINT_CHOICE_COLUMNS = ["participant_code", "scenario_id", "hint_stage", "updated_at"]
 
 
-def test_hint_progress_columns_match_the_agreed_structure():
-    assert [c.name for c in HintProgressRow.__table__.columns] == HINT_PROGRESS_COLUMNS
+def test_hint_choice_columns_match_the_agreed_structure():
+    assert [c.name for c in HintChoiceRow.__table__.columns] == HINT_CHOICE_COLUMNS
 
 
-def test_sql_progress_store_saves_updates_and_loads(db_engine):
-    store = SqlProgressStore(db_engine)
-    assert store.load("P-001", SID) == {}
-    store.save("P-001", SID, "greeting", HintProgress(hint_stage=2, correct_streak=1))
-    store.save("P-001", SID, "greeting", HintProgress(hint_stage=1, correct_streak=0))
-    store.save("P-001", SID, "detail#0", HintProgress(hint_stage=2, correct_streak=1))
-    store.save("P-002", SID, "greeting", HintProgress(hint_stage=0, correct_streak=1))
-    assert store.load("P-001", SID) == {
-        "greeting": HintProgress(hint_stage=1, correct_streak=0),
-        "detail#0": HintProgress(hint_stage=2, correct_streak=1),
-    }
-    assert store.load("P-002", SID) == {
-        "greeting": HintProgress(hint_stage=0, correct_streak=1)
-    }
+def test_sql_choice_store_saves_updates_and_loads(db_engine):
+    store = SqlChoiceStore(db_engine)
+    assert store.load("P-001", SID) is None
+    store.save("P-001", SID, 2)
+    store.save("P-001", SID, 1)
+    store.save("P-002", SID, 0)
+    assert (store.load("P-001", SID), store.load("P-002", SID)) == (1, 0)
     with Session(db_engine) as s:
-        # 참여자 · 시나리오 · 질문당 한 줄
-        assert len(list(s.exec(select(HintProgressRow)))) == 3
+        # 참여자 · 시나리오당 한 줄
+        assert len(list(s.exec(select(HintChoiceRow)))) == 2
