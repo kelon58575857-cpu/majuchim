@@ -80,7 +80,7 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
         "greeting", "id_check", "detail", "detail#submit_to", "detail#rrn_back",
     ]  # fmt: skip
     # 회기의 seed · 종류를 턴마다 남겨, 같은 seed로 같은 회기를 다시 볼 수 있다
-    assert {(r.session_seed, r.session_mode) for r in got} == {(17, "practice")}
+    assert {(r.session_seed, r.session_mode) for r in got} == {(25, "practice")}
     assert {(r.outcome, r.clarified, r.npc_style, r.retry_step) for r in got} == {
         ("pass", False, "counter", 0)
     }

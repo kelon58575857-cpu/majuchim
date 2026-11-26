@@ -10,7 +10,7 @@ from engine.db import make_engine
 
 # 테스트용 seed: 주민센터 돌발질문이 '낼 곳 → 뒷자리'로 나오고, 다른 표현은 각 목록의 첫 번째가 나온다.
 # 테스트의 입력 열(INPUTS)이 이 순서에 맞춰져 있다. seed가 다를 때의 동작은 test_engine.py에서 따로 본다.
-TEST_SEED = 17
+TEST_SEED = 25
 
 
 @pytest.fixture(autouse=True)

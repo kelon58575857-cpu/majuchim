@@ -131,18 +131,18 @@ def test_either_or_question_lines_must_offer_both_options():
 
 def test_rule7_policy_and_count():
     cb = lambda d: d["nodes"]["detail"]["curveball"]
+    assert SRC["nodes"]["detail"]["curveball"]["policy"] == "seeded_sample"
     assert has(problems_for(lambda d: cb(d).update(policy="random")), "seeded_sample")
-    assert has(
-        problems_for(lambda d: cb(d).update(policy="seeded_sample")), "count"
-    )  # count가 없다
-    for bad in (0, 3, True, "2"):  # 연습용 돌발질문이 2개라 1~2만 된다
-        probs = problems_for(
-            lambda d, c=bad: cb(d).update(policy="seeded_sample", count=c)
-        )
-        assert has(probs, "count"), bad
-    ok = problems_for(lambda d: cb(d).update(policy="seeded_sample", count=1))
-    assert ok == []
-    assert has(problems_for(lambda d: cb(d).update(count=1)), "seeded_sample에서만")
+    assert has(problems_for(lambda d: cb(d).pop("count")), "count")  # count가 없다
+    for bad in (0, 4, True, "2"):  # 연습용 돌발질문이 3개라 1~3만 된다
+        assert has(problems_for(lambda d, c=bad: cb(d).update(count=c)), "count"), bad
+    assert problems_for(lambda d: cb(d).update(count=3)) == []
+    fixed = problems_for(lambda d: cb(d).update(policy="fixed_order"))
+    assert has(fixed, "seeded_sample에서만")  # fixed_order에는 count가 없다
+    assert (
+        problems_for(lambda d: (cb(d).update(policy="fixed_order"), cb(d).pop("count")))
+        == []
+    )
     assert has(problems_for(lambda d: cb(d).update(order="x")), "알 수 없는 키")
 
 

@@ -26,11 +26,34 @@ def passed(required, text, slots=SLOTS, s=scorer):
         "주민등록등본",
         "주민등록 등본",
         "주민등록등본 떼러 왔어요",
-        "주소 나오는 서류요",
     ],
 )
 def test_document_expressions_pass(text):
     assert passed(["서류종류"], text)
+
+
+def test_address_paper_is_not_enough_to_know_which_document():
+    # 초본에도 주소가 나와서 "주소 나오는 서류"로는 어느 서류인지 모른다 (직원이 다시 묻는다)
+    assert not passed(["서류종류"], "주소 나오는 서류요")
+    assert not passed(["서류종류"], "초본이요")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "빼요",
+        "뺄게요",
+        "안 넣어도 돼요",
+        "넣지 마세요",
+        "나오지 않게 해 주세요",
+        "표시하지 마세요",
+        "덮어 주세요",
+        "이름 넣어 주세요",
+    ],
+)
+def test_either_or_show_or_hide_answers(text):
+    # 한쪽을 부정하는 말도 다른 쪽을 고른 대답이라 통과 (뒷자리 · 세대원 이름 · 세대원 뒷자리 질문)
+    assert passed(["표시여부"], text)
 
 
 @pytest.mark.parametrize(
@@ -69,15 +92,15 @@ def test_malgo_means_not_that_one():
 )
 def test_refusal_expressions_are_exempt_from_negation(text):
     # 정답 표현 자체가 거절 · 제외를 뜻하는 경우 (4-4 예외)
-    assert passed(["뒷자리선택"], text)
+    assert passed(["표시여부"], text)
 
 
 def test_bare_yes_or_no_does_not_answer_either_or_or_open_questions():
     # 돌발질문은 양자택일 · 열린 질문이라 "네" · "아니요"만으로는 어느 쪽인지 알 수 없다
     for text in ("네", "아니요"):
-        assert not passed(["뒷자리선택"], text)
+        assert not passed(["표시여부"], text)
         assert not passed(["제출처"], text)
-    assert passed(["뒷자리선택"], "네 나오게 해 주세요")
+    assert passed(["표시여부"], "네 나오게 해 주세요")
     assert passed(["제출처"], "회사 아니고 학교요")
     assert not passed(["제출처"], "회사 아니고요")  # 부정된 곳만 말함
 
@@ -94,7 +117,7 @@ def test_quantity_and_other_slots():
     assert passed(["신분증제시"], "여기 있어요")
     assert passed(["신분증제시"], "여기요")
     assert passed(["제출처"], "회사에 낼 거예요")
-    assert passed(["뒷자리선택"], "안 나오게 해 주세요")
+    assert passed(["표시여부"], "안 나오게 해 주세요")
     assert not passed(["수량"], "음")
     assert not passed(["서류종류"], "한 통이요")  # 다른 정보만 말함
 
