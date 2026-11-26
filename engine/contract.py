@@ -13,6 +13,8 @@ HINT_MODEL = 3  # 모범 문장
 Outcome = Literal["pass", "clarify", "fail", "wrap"]
 # 직원 대사 말투 (4-4): counter 창구 말투 · easy 쉬운 말 (못 알아들었을 때)
 NpcStyle = Literal["counter", "easy"]
+# 회기 종류 (4-4): practice 연습 · evaluation 평가 (평가용 돌발질문을 처음 들려준다)
+SessionMode = Literal["practice", "evaluation"]
 
 
 class ScenarioInfo(BaseModel):
@@ -33,6 +35,7 @@ class StartResult(BaseModel):
     npc_text: str  # 직원의 첫 대사
     hint: str | None  # 첫 질문과 함께 보여줄 도움말 (힌트 단계 0이면 None, 4-4)
     hint_stage: int  # 이번 연습의 힌트 단계 (0~3, 4-4)
+    seed: int  # 돌발질문 · 다른 표현을 고른 seed. 같은 seed + 같은 입력이면 같은 진행 (화면 표시 X)
     used_fallback: bool  # 미리 쓴 대사로 대체했는가 (화면 표시 X)
 
 
@@ -66,6 +69,8 @@ class DialogueEngine(Protocol):
         scenario_id: str,
         participant_code: str | None = None,
         hint_choice: int | None = None,
+        seed: int | None = None,
+        mode: SessionMode = "practice",
     ) -> StartResult: ...
 
     def turn(

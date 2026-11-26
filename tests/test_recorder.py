@@ -18,7 +18,8 @@ COLUMNS = [
     "node_id", "curveball_intent", "user_text", "npc_text", "used_fallback", "passed",
     "filled_slots", "scorer_used", "hint_level", "retry_count", "client_npc_output_end",
     "client_user_input_start", "prompt_version", "model_name", "latency_ms",
-    "outcome", "clarified", "npc_style", "retry_step", "question_key", "created_at",
+    "outcome", "clarified", "npc_style", "retry_step", "question_key",
+    "session_seed", "session_mode", "created_at",
 ]  # fmt: skip
 
 
@@ -74,10 +75,12 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
     )
     assert first.npc_text == "신분증 보여주시겠어요?"  # 사용자에게 실제로 나간 대사
     assert first.latency_ms >= 0 and first.created_at is not None
-    # 채점한 질문 키: 기본 질문은 node_id, 돌발질문은 node_id#번호
+    # 채점한 질문 키: 기본 질문은 node_id, 돌발질문은 node_id#돌발질문 id
     assert [r.question_key for r in got] == [
-        "greeting", "id_check", "detail", "detail#0", "detail#1",
+        "greeting", "id_check", "detail", "detail#submit_to", "detail#rrn_back",
     ]  # fmt: skip
+    # 회기의 seed · 종류를 턴마다 남겨, 같은 seed로 같은 회기를 다시 볼 수 있다
+    assert {(r.session_seed, r.session_mode) for r in got} == {(17, "practice")}
     assert {(r.outcome, r.clarified, r.npc_style, r.retry_step) for r in got} == {
         ("pass", False, "counter", 0)
     }

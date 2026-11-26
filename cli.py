@@ -8,6 +8,8 @@ API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발�
     uv run python cli.py --list
     uv run python cli.py _dummy --no-db        # 기록을 파일에 남기지 않음
     uv run python cli.py community_center_certificate --hint 2   # 힌트 단계를 골라 시작
+    uv run python cli.py community_center_certificate --seed 7   # 돌발질문을 seed 7로 (다시 보기)
+    uv run python cli.py community_center_certificate --evaluation   # 평가 회기 (평가용 돌발질문)
     uv run python cli.py --llm-bench 10        # 실제 LLM으로 대사 10번 만들어 다양성 · 응답 시간 측정
 대화 중에 /quit 을 입력하거나 Ctrl+C 를 누르면 끝낸다. 그냥 엔터는 '빈 발화'로 처리된다.
 """
@@ -19,7 +21,7 @@ import time
 from collections.abc import Callable
 
 from engine import build_engine
-from engine.contract import DialogueEngine, ScenarioNotFound, TurnResult
+from engine.contract import DialogueEngine, ScenarioNotFound, SessionMode, TurnResult
 from engine.npc.generator import NpcGenerator
 from engine.npc.guardrail import load_guardrail
 from engine.npc.llm_client import build_llm_client
@@ -41,14 +43,18 @@ def run_session(
     write: Callable[[str], None] = print,
     participant_code: str | None = None,
     hint_choice: int | None = None,
+    seed: int | None = None,
+    mode: SessionMode = "practice",
 ) -> list[TurnResult]:
     """시나리오 하나를 처음부터 끝까지(또는 /quit까지) 진행하고 턴 결과 목록을 돌려준다."""
-    start = engine.start(scenario_id, participant_code, hint_choice)
+    start = engine.start(scenario_id, participant_code, hint_choice, seed, mode)
     write(f"[시나리오] {scenario_id}  (세션 {start.session_id[:8]})")
     write(f"직원: {start.npc_text}")
     write(
         f"  [시작 장면={start.node_id} 힌트단계={start.hint_stage}"
-        f"({HINT_NAMES[start.hint_stage]}) 미리쓴대사={_yn(start.used_fallback)}]"
+        f"({HINT_NAMES[start.hint_stage]}) seed={start.seed}"
+        f"{' 평가회기' if mode == 'evaluation' else ''}"
+        f" 미리쓴대사={_yn(start.used_fallback)}]"
     )
     if start.hint:  # 힌트는 처음부터 나올 수 있다 (4-4)
         write(f"  [힌트] {start.hint}")
@@ -145,6 +151,16 @@ def main(argv: list[str] | None = None) -> int:
         help="힌트 단계 (3 모범 문장, 2 빈칸 문장, 1 핵심 단어, 0 없음). 생략하면 첫 연습처럼 모범 문장",
     )
     parser.add_argument(
+        "--seed",
+        type=int,
+        help="돌발질문 · 다른 표현을 고르는 seed (0 이상). 생략하면 새로 뽑는다. 같은 seed면 같은 진행",
+    )
+    parser.add_argument(
+        "--evaluation",
+        action="store_true",
+        help="평가 회기: 평가용 돌발질문을 들려준다. 힌트는 --hint가 없으면 없음 (임시)",
+    )
+    parser.add_argument(
         "--no-db",
         action="store_true",
         help="기록을 메모리 DB에만 남기고 파일을 만들지 않는다",
@@ -156,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
         help="실제 LLM으로 대사 N번 만들어 측정하고 끝낸다",
     )
     args = parser.parse_args(argv)
+    if args.seed is not None and args.seed < 0:
+        parser.error("--seed는 0 이상이어야 한다")
 
     if args.no_db:
         os.environ["DATABASE_URL"] = "sqlite://"
@@ -173,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
             args.scenario_id,
             participant_code=args.participant,
             hint_choice=args.hint,
+            seed=args.seed,
+            mode="evaluation" if args.evaluation else "practice",
         )
     except ScenarioNotFound:
         print(f"시나리오 '{args.scenario_id}'를 찾을 수 없다. 목록:", file=sys.stderr)

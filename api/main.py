@@ -1,6 +1,6 @@
 """서버 API — 얇은 층 (plan.md P4, 4-2): 요청 확인 → 엔진 호출 → 결과 반환."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StrictInt
@@ -25,6 +25,10 @@ class StartRequest(BaseModel):
     participant_code: str | None = None
     # 이용자가 고른 힌트 단계 (3 모범 문장, 2 빈칸 문장, 1 핵심 단어, 0 없음). 생략하면 첫 연습 (4-2)
     hint_choice: Annotated[StrictInt, Field(ge=0, le=3)] | None = None
+    # 돌발질문 · 다른 표현을 고르는 seed. 생략하면 엔진이 새로 뽑아 응답에 싣는다 (같은 회기 다시 보기용)
+    seed: Annotated[StrictInt, Field(ge=0, le=2_147_483_647)] | None = None
+    # practice 연습 · evaluation 평가 (평가용 돌발질문을 들려준다). 앱은 보통 생략한다
+    mode: Literal["practice", "evaluation"] = "practice"
 
 
 class TurnRequest(BaseModel):
@@ -45,7 +49,9 @@ def scenarios() -> list[ScenarioInfo]:
 @app.post("/sessions")
 def create_session(req: StartRequest) -> StartResult:
     try:
-        return engine.start(req.scenario_id, req.participant_code, req.hint_choice)
+        return engine.start(
+            req.scenario_id, req.participant_code, req.hint_choice, req.seed, req.mode
+        )
     except ScenarioNotFound:
         raise HTTPException(status_code=404, detail="scenario_not_found")
 

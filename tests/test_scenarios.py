@@ -129,13 +129,39 @@ def test_either_or_question_lines_must_offer_both_options():
     )
 
 
-def test_rule7_only_fixed_order_policy():
+def test_rule7_policy_and_count():
+    cb = lambda d: d["nodes"]["detail"]["curveball"]
+    assert has(problems_for(lambda d: cb(d).update(policy="random")), "seeded_sample")
     assert has(
-        problems_for(
-            lambda d: d["nodes"]["detail"]["curveball"].update(policy="random")
-        ),
-        "fixed_order",
-    )
+        problems_for(lambda d: cb(d).update(policy="seeded_sample")), "count"
+    )  # count가 없다
+    for bad in (0, 3, True, "2"):  # 연습용 돌발질문이 2개라 1~2만 된다
+        probs = problems_for(
+            lambda d, c=bad: cb(d).update(policy="seeded_sample", count=c)
+        )
+        assert has(probs, "count"), bad
+    ok = problems_for(lambda d: cb(d).update(policy="seeded_sample", count=1))
+    assert ok == []
+    assert has(problems_for(lambda d: cb(d).update(count=1)), "seeded_sample에서만")
+    assert has(problems_for(lambda d: cb(d).update(order="x")), "알 수 없는 키")
+
+
+def test_rule7_practice_needs_a_non_probe_curveball():
+    def all_probe(d):
+        for item in d["nodes"]["detail"]["curveball"]["items"]:
+            item["probe"] = True
+
+    assert has(problems_for(all_probe), "probe가 아닌")
+    item = lambda d: d["nodes"]["detail"]["curveball"]["items"][1]
+    assert problems_for(lambda d: item(d).update(probe=True)) == []
+    assert has(problems_for(lambda d: item(d).update(probe="yes")), "probe")
+
+
+def test_rule9_curveball_ids_are_fixed_and_unique():
+    items = lambda d: d["nodes"]["detail"]["curveball"]["items"]
+    assert has(problems_for(lambda d: items(d)[0].pop("id")), "id")
+    assert has(problems_for(lambda d: items(d)[0].update(id="낼곳")), "id")
+    assert has(problems_for(lambda d: items(d)[1].update(id="submit_to")), "겹친다")
 
 
 def test_version_must_be_quoted_string_and_unknown_keys_rejected():

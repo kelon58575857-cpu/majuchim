@@ -14,6 +14,7 @@ from engine.contract import (
     ScenarioInfo,
     ScenarioNotFound,
     SessionFinished,
+    SessionMode,
     SessionNotFound,
     StartResult,
     TurnResult,
@@ -49,6 +50,8 @@ class FakeEngine:
         scenario_id: str,
         participant_code: str | None = None,
         hint_choice: int | None = None,
+        seed: int | None = None,
+        mode: SessionMode = "practice",
     ) -> StartResult:
         if scenario_id != FAKE_SCENARIO_ID:
             raise ScenarioNotFound(scenario_id)
@@ -62,6 +65,7 @@ class FakeEngine:
             npc_text=_NPC_TEXTS[_STEPS[0]],
             hint=self._hint(stage),
             hint_stage=stage,
+            seed=0 if seed is None else seed,  # 가짜 엔진은 돌발질문을 고르지 않는다
             used_fallback=False,
         )
 

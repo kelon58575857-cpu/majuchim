@@ -12,9 +12,14 @@
   정리   한 질문에서 통과하지 못한 턴(실패 + 되묻기)이 MAX_TRIES번 쌓이면
          직원이 정리하는 말을 하고 다음 질문으로 넘어간다. 같은 자리에서 끝없이 맴돌지 않게.
 언제 어떤 말로 다시 말할지는 AI가 아니라 이 코드가 정한다 (P3).
+
+돌발질문은 회기마다 seed로 고른다 (ADR-004). 같은 seed + 같은 입력이면 같은 질문 · 같은 진행이다 (재현성).
+평가용 질문(probe)은 연습 회기에서 묻지 않고, 평가 회기에서 처음 들려준다.
 """
 
+import hashlib
 import logging
+import secrets
 import time
 import uuid
 from dataclasses import dataclass
@@ -31,6 +36,7 @@ from engine.contract import (
     ScenarioInfo,
     ScenarioNotFound,
     SessionFinished,
+    SessionMode,
     SessionNotFound,
     StartResult,
     TurnResult,
@@ -38,7 +44,7 @@ from engine.contract import (
 from engine.db import TurnEvent
 from engine.npc.generator import NpcGenerator
 from engine.recorder import ChoiceStore, Recorder
-from engine.scenario import Hints, Scenario
+from engine.scenario import CurveballItem, Hints, Scenario
 from engine.scoring.base import Scorer
 from engine.scoring.rule import RuleScorer
 
@@ -54,12 +60,53 @@ STEP_REPEAT = 1  # 같은 말 다시 — 음성에서는 천천히
 STEP_REPHRASE = 2  # 다른 표현 (같은 수준의 창구 말투)
 STEP_EASY = 3  # 쉬운 말 (창구 용어 + 쉬운 풀이)
 
+# seed를 주지 않으면 이 범위에서 새로 뽑는다 (기록 · 콘솔에서 읽기 쉽게)
+SEED_RANGE = 1_000_000
+MODES = ("practice", "evaluation")
+# 임시 (12장 Q14): 평가 회기에서 고른 단계가 없을 때의 힌트 단계
+EVALUATION_HINT = HINT_NONE
+
+
+def _rank(seed: int, *names: str) -> int:
+    """seed와 이름으로 정하는 순서값. 파이썬 버전 · 컴퓨터가 달라도 같다 (재현성)."""
+    text = ":".join([str(seed), *names])
+    return int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
+
+
+def plan_curveballs(
+    scenario: Scenario, seed: int, mode: SessionMode = "practice"
+) -> dict[str, tuple[CurveballItem, ...]]:
+    """장면마다 이번 회기에 물을 돌발질문 (4-4). 고른 질문은 파일에 적힌 순서대로 묻는다.
+
+    연습: 평가용(probe)이 아닌 질문 중에서 fixed_order는 모두, seeded_sample은 seed로 count개.
+    평가: 그 장면에 평가용 질문이 있으면 평가용 질문을 모두, 없으면 연습과 같다.
+    seed로 고를 때는 질문마다 (seed, 장면, 질문 id)로 순서값을 매긴다. 묶음에 질문을 더해도
+    다른 질문끼리의 순서는 그대로라, 같은 seed로 고른 질문이 크게 바뀌지 않는다.
+    """
+    plan: dict[str, tuple[CurveballItem, ...]] = {}
+    for node_id, node in scenario.nodes.items():
+        if node.curveball is None:
+            continue
+        items = node.curveball.items
+        probes = [item for item in items if item.probe]
+        practice = [item for item in items if not item.probe]
+        if mode == "evaluation" and probes:
+            chosen = probes
+        elif node.curveball.policy == "seeded_sample":
+            ranked = sorted(practice, key=lambda item: _rank(seed, node_id, item.id))
+            picked = {item.id for item in ranked[: node.curveball.count]}
+            chosen = [item for item in practice if item.id in picked]
+        else:
+            chosen = practice
+        plan[node_id] = tuple(chosen)
+    return plan
+
 
 @dataclass(frozen=True)
 class Question:
     """현재 질문 — 장면의 기본 질문 또는 돌발질문 하나 (plan.md 4-4). 종료 장면은 대사만 있다."""
 
-    key: str  # 장면 의도(질문)를 가리키는 키 — 기본 질문은 node_id, 돌발질문은 node_id#번호
+    key: str  # 질문 키 — 기본 질문은 node_id, 돌발질문은 node_id#돌발질문 id
     intent: str
     required_slots: list[str]
     hints: Hints | None  # 종료 장면에는 없다
@@ -84,10 +131,15 @@ class _Session:
     scenario: Scenario
     scenario_id: str
     node_id: str
+    seed: int
+    mode: SessionMode
+    curveballs: dict[
+        str, tuple[CurveballItem, ...]
+    ]  # 장면마다 이번 회기에 묻는 돌발질문
     participant_code: str | None = None
     turn_index: int = 0
     phase: str = "main"  # main | curveball
-    curveball_index: int = 0
+    curveball_index: int = 0  # curveballs[node_id] 안에서 몇 번째인가
     hint_stage: int = HINT_MODEL  # 이번 연습 동안 고정 (4-4)
     finished: bool = False
     # 지금 질문에서의 상태 — 다음 질문으로 가면 처음으로 돌아간다
@@ -127,18 +179,30 @@ class Orchestrator:
         scenario_id: str,
         participant_code: str | None = None,
         hint_choice: int | None = None,
+        seed: int | None = None,
+        mode: SessionMode = "practice",
     ) -> StartResult:
         if hint_choice is not None and hint_choice not in HINT_STAGES:
             raise ValueError(f"hint_choice는 0~3이어야 한다: {hint_choice}")
+        if mode not in MODES:
+            raise ValueError(f"mode는 practice 또는 evaluation이어야 한다: {mode}")
+        if seed is not None and seed < 0:
+            raise ValueError(f"seed는 0 이상이어야 한다: {seed}")
         scenario = self._scenarios.get(scenario_id)
         if scenario is None:
             raise ScenarioNotFound(scenario_id)
+        seed = secrets.randbelow(SEED_RANGE) if seed is None else seed
         session = _Session(
             scenario=scenario,
             scenario_id=scenario_id,
             node_id=scenario.start,
+            seed=seed,
+            mode=mode,
+            curveballs=plan_curveballs(scenario, seed, mode),
             participant_code=participant_code,
-            hint_stage=self._stage_for(participant_code, scenario_id, hint_choice),
+            hint_stage=self._stage_for(
+                participant_code, scenario_id, hint_choice, mode
+            ),
         )
         session_id = str(uuid.uuid4())
         self._sessions[session_id] = session
@@ -151,6 +215,7 @@ class Orchestrator:
             npc_text=said.text,
             hint=self._hint(session),
             hint_stage=session.hint_stage,
+            seed=session.seed,
             used_fallback=said.used_fallback,
         )
 
@@ -245,6 +310,8 @@ class Orchestrator:
                 npc_style=style,
                 retry_step=step,
                 question_key=question.key,
+                session_seed=session.seed,
+                session_mode=session.mode,
             ),
         )
         return TurnResult(
@@ -261,14 +328,21 @@ class Orchestrator:
         )
 
     def _stage_for(
-        self, participant_code: str | None, scenario_id: str, hint_choice: int | None
+        self,
+        participant_code: str | None,
+        scenario_id: str,
+        hint_choice: int | None,
+        mode: SessionMode = "practice",
     ) -> int:
-        """이번 연습의 힌트 단계 (4-4 · 4-8).
+        """이번 회기의 힌트 단계 (4-4 · 4-8).
 
         고른 단계가 오면 그 단계로 하고, 참여자 코드가 있으면 저장한다.
         안 오면 저장된 단계를 쓰고, 그것도 없으면 첫 연습이라 모범 문장.
+        평가 회기는 연습 설정을 쓰지도 바꾸지도 않는다: 고른 단계가 없으면 EVALUATION_HINT.
         저장 · 불러오기가 실패해도 대화는 시작한다.
         """
+        if mode == "evaluation":
+            return EVALUATION_HINT if hint_choice is None else hint_choice
         if hint_choice is not None:
             if self._choices is not None and participant_code is not None:
                 try:
@@ -328,10 +402,12 @@ class Orchestrator:
     def _rephrase(
         self, session: _Session, question: Question, last_user_text: str
     ) -> Said:
-        """같은 뜻을 다른 표현으로 다시 묻는다 (같은 수준의 창구 말투, 질문 모양 유지)."""
-        alternative = (
-            question.retry_texts[0] if question.retry_texts else question.fallback_text
-        )
+        """같은 뜻을 다른 표현으로 다시 묻는다 (같은 수준의 창구 말투, 질문 모양 유지).
+
+        미리 쓴 다른 표현이 여러 개면 seed로 하나를 고른다 (회기마다 다르게, 같은 seed면 같게).
+        """
+        texts = question.retry_texts or (question.fallback_text,)
+        alternative = texts[_rank(session.seed, question.key, "retry") % len(texts)]
         if self._npc is None:
             return self._fallback(alternative)
         line = self._npc.generate(
@@ -350,10 +426,10 @@ class Orchestrator:
 
     def _question(self, session: _Session) -> Question:
         node = session.scenario.nodes[session.node_id]
-        if session.phase == "curveball" and node.curveball is not None:
-            item = node.curveball.items[session.curveball_index]
+        if session.phase == "curveball":
+            item = session.curveballs[session.node_id][session.curveball_index]
             return Question(
-                f"{session.node_id}#{session.curveball_index}",
+                f"{session.node_id}#{item.id}",
                 item.intent,
                 item.required_slots,
                 item.hints,
@@ -383,7 +459,7 @@ class Orchestrator:
 
     def _advance(self, session: _Session) -> None:
         node = session.scenario.nodes[session.node_id]
-        items = node.curveball.items if node.curveball else []
+        items = session.curveballs.get(session.node_id, ())
         if session.phase == "main" and items:
             session.phase = "curveball"
             session.curveball_index = 0

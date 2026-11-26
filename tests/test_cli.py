@@ -1,3 +1,5 @@
+import pytest
+
 import cli
 from engine import build_engine
 
@@ -59,6 +61,21 @@ def test_chosen_hint_stage_is_used_and_shown():
     )
     assert "힌트단계=0(힌트 없음)" in out[2]
     assert not any("[힌트]" in line for line in out)
+
+
+def test_seed_and_evaluation_options():
+    out: list[str] = []
+    cli.run_session(build_engine(), SID, scripted([]), out.append, seed=42)
+    assert "seed=42" in out[2] and "평가회기" not in out[2]
+    out = []
+    cli.run_session(build_engine(), SID, scripted([]), out.append, mode="evaluation")
+    assert "평가회기" in out[2] and "힌트단계=0" in out[2]
+
+
+def test_negative_seed_is_rejected(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([SID, "--seed", "-1", "--no-db"])
+    assert exc.value.code == 2 and "0 이상" in capsys.readouterr().err
 
 
 def test_quit_and_eof_end_without_error():

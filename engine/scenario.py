@@ -1,9 +1,10 @@
-"""시나리오 로더 — 파일을 읽고 plan.md 4-3 양식 규칙 7개를 검사한다.
+"""시나리오 로더 — 파일을 읽고 plan.md 4-3 양식 규칙을 검사한다.
 
 어긋난 파일이 하나라도 있으면 ScenarioFormatError로 엔진 시작 전에 거부한다.
 """
 
 import pathlib
+import re
 from typing import Literal
 
 import yaml
@@ -22,11 +23,20 @@ _NODE_KEYS = {
     "terminal",
     "curveball",
 } | _SPEECH_KEYS
-_ITEM_KEYS = {"intent", "required_slots", "hints", "fallback_text"} | _SPEECH_KEYS
-_FORMS = (
-    "open",
-    "choice",
-)  # open 자기 말로 답하는 질문 · choice 둘 중 하나를 고르는 질문
+_ITEM_KEYS = {
+    "id",
+    "probe",
+    "intent",
+    "required_slots",
+    "hints",
+    "fallback_text",
+} | _SPEECH_KEYS
+# 질문 모양: open 자기 말로 답하는 질문 · choice 둘 중 하나를 고르는 질문
+_FORMS = ("open", "choice")
+# 돌발질문 묻는 법 (4-3 규칙 7): fixed_order 위에서부터 모두 · seeded_sample seed로 count개를 골라 위에서부터
+_POLICIES = ("fixed_order", "seeded_sample")
+_CURVEBALL_KEYS = {"policy", "count", "items"}
+_ITEM_ID = re.compile(r"[a-z][a-z0-9_]*")  # 돌발질문 id: 영문 소문자 · 숫자 · _
 _TOP_KEYS = {"scenario", "title", "version", "anchor", "start", "nodes", "slots"}
 # 힌트 단계별 문구 (4-4): 모범 문장 · 빈칸 문장(빈칸 낱말 쉬운 풀이 포함) · 핵심 단어
 _HINT_KEYS = ("model", "blank", "keyword")
@@ -53,6 +63,8 @@ class Hints(_Strict):
 
 
 class CurveballItem(_Strict):
+    id: str  # 장면 안에서 겹치지 않는 고정 id — 질문 키는 node_id#id (순서가 바뀌어도 같은 질문)
+    probe: bool = False  # 평가용 질문: 연습에서는 묻지 않고 평가 회기에서 처음 들려준다
     intent: str
     required_slots: list[str]
     hints: Hints
@@ -66,7 +78,8 @@ class CurveballItem(_Strict):
 
 
 class Curveball(_Strict):
-    policy: str
+    policy: Literal["fixed_order", "seeded_sample"]
+    count: int | None = None  # seeded_sample에서 한 회기에 묻는 개수
     items: list[CurveballItem]
 
 
@@ -156,12 +169,36 @@ def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -
     if not isinstance(cb, dict):
         problems.append(f"{where}: curveball은 매핑이어야 한다")
         return
-    if cb.get("policy") != "fixed_order":  # 규칙 7
-        problems.append(f"{where}: curveball.policy는 1차에서 fixed_order만 허용한다")
+    for key in sorted(set(cb) - _CURVEBALL_KEYS):
+        problems.append(f"{where}.curveball: 알 수 없는 키 '{key}'")
+    policy = cb.get("policy")
+    if policy not in _POLICIES:  # 규칙 7
+        problems.append(
+            f"{where}: curveball.policy는 fixed_order 또는 seeded_sample이어야 한다"
+        )
     items = cb.get("items")
     if not isinstance(items, list) or not items:
         problems.append(f"{where}: curveball.items는 1개 이상의 목록이어야 한다")
         return
+    practice = [i for i in items if not (isinstance(i, dict) and i.get("probe"))]
+    if not practice:  # 규칙 7: 연습 회기에 물을 질문이 있어야 한다
+        problems.append(
+            f"{where}: 연습에 쓰는(probe가 아닌) 돌발질문이 1개 이상 있어야 한다"
+        )
+    count = cb.get("count")
+    if policy == "seeded_sample":
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or not 1 <= count <= len(practice)
+        ):
+            problems.append(
+                f"{where}: seeded_sample의 count는 1 이상,"
+                f" 연습용 돌발질문 수({len(practice)}) 이하여야 한다"
+            )
+    elif "count" in cb:
+        problems.append(f"{where}: count는 seeded_sample에서만 쓴다")
+    seen: set[str] = set()
     for i, item in enumerate(items):
         w = f"{where}.curveball.items[{i}]"
         if not isinstance(item, dict):
@@ -169,6 +206,17 @@ def _check_curveball(where: str, cb: object, slots: dict, problems: list[str]) -
             continue
         for key in sorted(set(item) - _ITEM_KEYS):
             problems.append(f"{w}: 알 수 없는 키 '{key}'")
+        item_id = item.get("id")  # 규칙 9
+        if not isinstance(item_id, str) or not _ITEM_ID.fullmatch(item_id):
+            problems.append(
+                f"{w}: id는 영문 소문자 · 숫자 · _로 써야 한다 (예: submit_to)"
+            )
+        elif item_id in seen:
+            problems.append(f"{w}: id '{item_id}'가 겹친다")
+        else:
+            seen.add(item_id)
+        if "probe" in item and not isinstance(item["probe"], bool):
+            problems.append(f"{w}: probe는 true 또는 false여야 한다")
         for key in ("intent", "fallback_text"):  # 규칙 6
             if not _text(item.get(key)):
                 problems.append(f"{w}: {key}가 없다")

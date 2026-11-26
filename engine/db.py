@@ -49,7 +49,11 @@ class TurnEvent(SQLModel, table=True):
     retry_step: (
         int  # 이번에 나간 직원 대사: 0 처음 · 1 같은 말 · 2 다른 표현 · 3 쉬운 말
     )
-    question_key: str  # 채점한 질문 — 기본 질문은 node_id, 돌발질문은 node_id#번호
+    question_key: (
+        str  # 채점한 질문 — 기본 질문은 node_id, 돌발질문은 node_id#돌발질문 id
+    )
+    session_seed: int  # 이 회기의 seed — 같은 seed + 같은 입력이면 같은 진행 (재현성)
+    session_mode: str  # practice 연습 · evaluation 평가
     created_at: dt.datetime = Field(
         default_factory=lambda: dt.datetime.now(dt.UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

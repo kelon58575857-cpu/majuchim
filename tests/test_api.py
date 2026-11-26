@@ -85,6 +85,34 @@ def test_start_with_hint_choice_and_its_validation():
         assert client.post("/sessions", json=body).status_code == 422, bad
 
 
+def test_start_with_seed_and_mode_and_their_validation():
+    r = client.post("/sessions", json={"scenario_id": SID, "seed": 7})
+    assert (r.status_code, r.json()["seed"]) == (200, 7)
+    assert "seed" in client.post("/sessions", json={"scenario_id": SID}).json()
+    r = client.post("/sessions", json={"scenario_id": SID, "mode": "evaluation"})
+    assert (
+        r.status_code == 200 and r.json()["hint_stage"] == 0
+    )  # 임시: 평가는 힌트 없음
+    for bad in ({"seed": -1}, {"seed": "7"}, {"seed": 1.5}, {"mode": "test"}):
+        body = {"scenario_id": SID, **bad}
+        assert client.post("/sessions", json=body).status_code == 422, bad
+
+
+def test_same_seed_gives_same_session_through_api_and_engine():
+    eng = build_engine()
+    s = eng.start(SID, seed=123)
+    direct = [eng.turn(s.session_id, t).npc_text for t in ["음", "음", *INPUTS]]
+    sid = client.post("/sessions", json={"scenario_id": SID, "seed": 123}).json()[
+        "session_id"
+    ]
+    url = f"/sessions/{sid}/turns"
+    via_api = [
+        client.post(url, json={"user_text": t}).json()["npc_text"]
+        for t in ["음", "음", *INPUTS]
+    ]
+    assert direct == via_api
+
+
 def test_client_ts_is_strict():
     sid = client.post("/sessions", json={"scenario_id": SID}).json()["session_id"]
     url = f"/sessions/{sid}/turns"

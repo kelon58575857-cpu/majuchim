@@ -1,13 +1,15 @@
+import copy
 import pathlib
 
 import pytest
+import yaml
 
 from engine import build_engine
 from engine.contract import ScenarioNotFound, SessionFinished, SessionNotFound
 from engine.npc.guardrail import is_choice_question
-from engine.orchestrator import MAX_TRIES, Orchestrator
+from engine.orchestrator import MAX_TRIES, SEED_RANGE, Orchestrator, plan_curveballs
 from engine.recorder import SqlChoiceStore
-from engine.scenario import load_scenarios
+from engine.scenario import Scenario, load_scenarios
 from engine.scoring.base import ScoreResult
 
 SID = "community_center_certificate"
@@ -285,6 +287,94 @@ def test_list_scenarios_hides_underscore_but_start_allows(tmp_path):
     eng = build_engine(str(tmp_path))
     assert [i.scenario_id for i in eng.list_scenarios()] == ["a_scenario", "b_scenario"]
     assert eng.start("_dummy").node_id == "greeting"
+
+
+# ---- 돌발질문 묶음 · seed · 평가 회기 (4-4, ADR-004) ----
+
+
+def pool_scenario(tmp_path, *, count=2):
+    """주민센터 시나리오에 연습용 돌발질문 1개와 평가용 1개를 더한 묶음 (seed로 count개)."""
+    src = pathlib.Path(f"scenarios/{SID}.yaml")
+    data = yaml.safe_load(src.read_text(encoding="utf-8"))
+    cb = data["nodes"]["detail"]["curveball"]
+    extra = copy.deepcopy(cb["items"][0])
+    extra.update(id="submit_again", intent="낼 곳을 한 번 더 묻는다")
+    probe = copy.deepcopy(cb["items"][1])
+    probe.update(id="rrn_probe", intent="평가용으로 뒷자리를 묻는다", probe=True)
+    cb.update(policy="seeded_sample", count=count, items=[*cb["items"], extra, probe])
+    (tmp_path / f"{SID}.yaml").write_text(
+        yaml.safe_dump(data, allow_unicode=True), encoding="utf-8"
+    )
+    return Scenario(**data)
+
+
+def ids(plan):
+    return [item.id for item in plan["detail"]]
+
+
+def test_seeded_sample_asks_count_items_in_file_order_and_never_probes(tmp_path):
+    scenario = pool_scenario(tmp_path)
+    order = ["submit_to", "rrn_back", "submit_again"]  # 파일에 적힌 순서
+    seen = set()
+    for seed in range(50):
+        picked = ids(plan_curveballs(scenario, seed))
+        assert len(picked) == 2 and picked == sorted(picked, key=order.index)
+        assert "rrn_probe" not in picked  # 평가용 질문은 연습에서 묻지 않는다
+        seen.update(picked)
+    assert seen == set(order)  # seed에 따라 고르는 질문이 바뀐다
+    assert ids(plan_curveballs(scenario, 17)) == ids(plan_curveballs(scenario, 17))
+
+
+def test_adding_a_question_keeps_other_picks_stable(tmp_path):
+    # 순서값이 (seed, 장면, 질문 id)로만 정해져서, 묶음에 질문을 더해도 기존 질문끼리의 순서는 그대로다
+    scenario = pool_scenario(tmp_path, count=1)
+    small = copy.deepcopy(scenario)
+    small.nodes["detail"].curveball.items = small.nodes["detail"].curveball.items[:2]
+    for seed in range(30):
+        big_pick = ids(plan_curveballs(scenario, seed))[0]
+        if big_pick != "submit_again":
+            assert ids(plan_curveballs(small, seed)) == [big_pick]
+
+
+def test_evaluation_asks_probe_questions_without_hints(tmp_path, db_engine):
+    pool_scenario(tmp_path)
+    store = SqlChoiceStore(db_engine)
+    eng = Orchestrator(load_scenarios(str(tmp_path)), choice_store=store)
+    eng.start(SID, participant_code="P-001", hint_choice=2)  # 연습 설정: 빈칸 문장
+    s = eng.start(SID, participant_code="P-001", mode="evaluation")
+    assert (s.hint_stage, s.hint) == (0, None)  # 임시 (Q14): 평가는 힌트 없음
+    for t in INPUTS[:3]:
+        r = eng.turn(s.session_id, t)
+    assert r.npc_text == "주민번호 뒷자리 나오게 해 드릴까요, 안 나오게 해 드릴까요?"
+    r = eng.turn(s.session_id, "안 나오게 해 주세요")  # 평가용 질문 하나만 묻고 끝
+    assert r.finished
+    assert store.load("P-001", SID) == 2  # 평가 회기는 연습 설정을 바꾸지 않는다
+
+
+def test_same_seed_same_session_and_seed_is_returned():
+    def trace(seed):
+        eng = build_engine()
+        s = eng.start(SID, seed=seed)
+        lines = [eng.turn(s.session_id, t).npc_text for t in ["음", "음", *INPUTS]]
+        return s.seed, lines
+
+    assert trace(5) == trace(5)
+    picks = {trace(seed)[1][1] for seed in range(10)}  # 2번째 다시 묻기(다른 표현)
+    assert picks == {"무슨 서류 떼러 오셨어요?", "어떤 서류 필요하세요?"}
+
+
+def test_seed_is_drawn_when_omitted(monkeypatch):
+    monkeypatch.undo()  # 테스트용 고정 seed(conftest)를 푼다
+    seeds = {build_engine().start(SID).seed for _ in range(20)}
+    assert all(0 <= seed < SEED_RANGE for seed in seeds) and len(seeds) > 1
+
+
+def test_seed_and_mode_are_checked():
+    eng = build_engine()
+    with pytest.raises(ValueError):
+        eng.start(SID, seed=-1)
+    with pytest.raises(ValueError):
+        eng.start(SID, mode="test")
 
 
 def test_used_fallback_true_without_llm():

@@ -33,6 +33,7 @@ def test_fake_start_follows_hint_choice():
     assert (first.hint_stage, bool(first.hint)) == (3, True)
     none = eng.start(FAKE_SCENARIO_ID, hint_choice=0)
     assert (none.hint_stage, none.hint) == (0, None)
+    assert eng.start(FAKE_SCENARIO_ID, seed=5, mode="evaluation").seed == 5
 
 
 def test_fake_errors():
