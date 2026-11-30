@@ -6,13 +6,18 @@ DB는 SQLModel로만 접근한다. 시간은 UTC, 시간대 포함. JSON 칸은 
 
 import datetime as dt
 import json
+import logging
 import os
+import pathlib
 
+import sqlalchemy as sa
 from sqlalchemy import JSON, BigInteger, Column, DateTime
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, SQLModel, create_engine
 
 DEFAULT_DATABASE_URL = "sqlite:///./majuchim.db"
+
+logger = logging.getLogger(__name__)
 
 
 class TurnEvent(SQLModel, table=True):
@@ -78,11 +83,13 @@ class HintChoiceRow(SQLModel, table=True):
     )
 
 
-def make_engine(url: str | None = None):
-    """DB 엔진을 만들고 테이블이 없으면 만든다. url이 없으면 환경 변수 DATABASE_URL을 쓴다."""
-    url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
-    # 한글을 \uXXXX로 바꾸지 않고 읽을 수 있게 저장한다
-    kwargs: dict = {"json_serializer": lambda obj: json.dumps(obj, ensure_ascii=False)}
+def _create(url: str):
+    kwargs: dict = {
+        # 한글을 \uXXXX로 바꾸지 않고 읽을 수 있게 저장한다
+        "json_serializer": lambda obj: json.dumps(obj, ensure_ascii=False),
+        # 저장 오류 메시지에 이용자 발화 같은 값을 싣지 않는다 (오류는 로그에 남는다)
+        "hide_parameters": True,
+    }
     if url.startswith("sqlite"):
         # FastAPI는 요청마다 다른 스레드에서 같은 DB를 본다. 메모리 DB는 연결을 하나로 고정한다.
         kwargs["connect_args"] = {"check_same_thread": False}
@@ -91,3 +98,64 @@ def make_engine(url: str | None = None):
     engine = create_engine(url, **kwargs)
     SQLModel.metadata.create_all(engine)
     return engine
+
+
+def make_engine(url: str | None = None):
+    """DB 엔진을 만들고 테이블이 없으면 만든다. url이 없으면 환경 변수 DATABASE_URL을 쓴다.
+
+    표가 이미 있으면 create_all은 새 칸을 붙이지 않는다. 칸이 빠진 채로 시작하면 턴마다 저장이
+    실패하고 기록이 조용히 사라지므로(대화는 계속된다, 4-6) 시작할 때 확인한다.
+    예전 구조의 SQLite 파일은 지우지 않고 보관용 파일로 옮긴 뒤 새로 만든다 (7-4 DB 규칙 5).
+    """
+    url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
+    engine = _create(url)
+    missing = _missing_columns(engine)
+    if missing:
+        engine.dispose()  # 파일을 옮기기 전에 연결을 닫는다
+        archived = archive_outdated_file(url, missing)
+        logger.warning(
+            "예전 구조의 DB 파일(빠진 칸: %s)을 %s로 옮겨 보관하고 새로 만든다",
+            ", ".join(missing),
+            archived,
+        )
+        engine = _create(url)
+    return engine
+
+
+class OutdatedDatabase(RuntimeError):
+    """DB의 표가 지금 기록 구조(4-6 · 4-8)보다 칸이 적은데, 파일로 옮겨 보관할 수 없을 때."""
+
+
+def _missing_columns(engine) -> list[str]:
+    """지금 기록 구조에 있는데 DB 표에 없는 칸 ('표.칸' 모양)."""
+    inspector = sa.inspect(engine)
+    missing: list[str] = []
+    for table in SQLModel.metadata.sorted_tables:
+        have = {c["name"] for c in inspector.get_columns(table.name)}
+        missing += [
+            f"{table.name}.{c.name}" for c in table.columns if c.name not in have
+        ]
+    return missing
+
+
+def archive_outdated_file(url: str, missing: list[str]) -> pathlib.Path:
+    """예전 구조의 SQLite 파일을 같은 폴더의 보관용 파일로 옮긴다 (지우지 않는다).
+
+    예: majuchim.db → majuchim.20261130-051700.old.db (시각은 UTC). 옮긴 파일 경로를 돌려준다.
+    서버 DB(Postgres · Supabase)는 파일이 아니라서 옮길 수 없다: 칸을 바꾸는 일은 8장 절차로 한다.
+    """
+    db_path = sa.engine.make_url(url).database
+    if not url.startswith("sqlite") or db_path in (None, "", ":memory:"):
+        raise OutdatedDatabase(
+            f"DB 표에 칸이 없다: {', '.join(missing)}. 예전 구조의 DB다."
+            " 파일이 아니라서 옮겨 보관할 수 없다 (기록 구조 변경은 plan.md 8장 절차)."
+        )
+    path = pathlib.Path(db_path)
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
+    target = path.with_name(f"{path.stem}.{stamp}.old{path.suffix}")
+    n = 1
+    while target.exists():  # 같은 초에 두 번 옮길 때
+        target = path.with_name(f"{path.stem}.{stamp}-{n}.old{path.suffix}")
+        n += 1
+    path.rename(target)
+    return target

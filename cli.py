@@ -3,14 +3,14 @@
 API를 거치지 않고 build_engine()으로 엔진을 직접 부른다. 개발자 도구라서 통과 여부 · 재시도 ·
 직원 대사 말투 같은 내부 값을 보여준다 (사용자 화면에는 보이지 않는다, P6).
 
-사용:
-    uv run python cli.py community_center_certificate
-    uv run python cli.py --list
-    uv run python cli.py _dummy --no-db        # 기록을 파일에 남기지 않음
-    uv run python cli.py community_center_certificate --hint 2   # 힌트 단계를 골라 시작
-    uv run python cli.py community_center_certificate --seed 7   # 돌발질문을 seed 7로 (다시 보기)
-    uv run python cli.py community_center_certificate --evaluation   # 평가 회기 (평가용 돌발질문)
-    uv run python cli.py --llm-bench 10        # 실제 LLM으로 대사 10번 만들어 다양성 · 응답 시간 측정
+사용 (.env를 읽으려면 --env-file .env를 꼭 붙인다. 빼면 LLM 키가 있어도 미리 쓴 대사만 나온다, plan.md 5-3):
+    uv run --env-file .env python cli.py community_center_certificate
+    uv run --env-file .env python cli.py --list
+    uv run --env-file .env python cli.py _dummy --no-db        # 기록을 파일에 남기지 않음
+    uv run --env-file .env python cli.py community_center_certificate --hint 2   # 힌트 단계를 골라 시작
+    uv run --env-file .env python cli.py community_center_certificate --seed 7   # 돌발질문을 seed 7로 (다시 보기)
+    uv run --env-file .env python cli.py community_center_certificate --evaluation   # 평가 회기 (평가용 돌발질문)
+    uv run --env-file .env python cli.py --llm-bench 10        # 실제 LLM으로 대사 10번 만들어 다양성 · 응답 시간 측정
 대화 중에 /quit 을 입력하거나 Ctrl+C 를 누르면 끝낸다. 그냥 엔터는 '빈 발화'로 처리된다.
 """
 
@@ -105,7 +105,8 @@ def llm_bench(count: int, write: Callable[[str], None] = print) -> int:
     client = build_llm_client()
     if client is None:
         write(
-            "LLM이 설정되지 않았다. LLM_PROVIDER, LLM_MODEL, LLM_API_KEY 환경 변수를 넣어 주세요."
+            "LLM이 설정되지 않았다. .env에 LLM_PROVIDER, LLM_MODEL, LLM_API_KEY를 넣고"
+            " uv run --env-file .env python cli.py --llm-bench로 실행해 주세요."
         )
         return 2
     cfg = load_guardrail()
