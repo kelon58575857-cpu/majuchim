@@ -1,11 +1,19 @@
 import pathlib
 import re
+import sqlite3
 
+import pytest
 from conftest import TEST_SEED as SEED
 from sqlmodel import Session, select
 
 from engine.contract import ClientTimestamps
-from engine.db import HintChoiceRow, TurnEvent, make_engine
+from engine.db import (
+    HintChoiceRow,
+    OutdatedDatabase,
+    TurnEvent,
+    archive_outdated_file,
+    make_engine,
+)
 from engine.orchestrator import Orchestrator
 from engine.recorder import SqlChoiceStore, SqlRecorder
 from engine.scenario import load_scenarios
@@ -171,14 +179,89 @@ def test_conversation_continues_when_recording_fails():
     assert results[-1].finished
 
 
-def test_sql_recorder_swallows_db_errors():
-    # 테이블이 없는 DB에 저장해도 예외를 밖으로 내보내지 않는다
+def test_sql_recorder_errors_do_not_stop_the_conversation():
+    # 표가 없는 DB: SQL 기록기는 오류를 밖으로 내고, 진행 관리가 받아서 대화를 이어간다
+    from sqlalchemy.exc import OperationalError
     from sqlmodel import create_engine
 
     broken = create_engine("sqlite://")
+    with pytest.raises(OperationalError):  # no such table
+        SqlRecorder(broken).record(sample_event())
     eng = engine_with_db(broken)
     s = eng.start(SID, seed=SEED)
     assert eng.turn(s.session_id, "등본").passed
+
+
+def sample_event() -> TurnEvent:
+    return TurnEvent(
+        session_id="s", turn_index=0, scenario_id=SID, scenario_version="0.2",
+        node_id="greeting", user_text="등본", npc_text="네", used_fallback=True,
+        passed=True, filled_slots=["서류종류"], scorer_used="rule", hint_level=3,
+        retry_count=0, prompt_version="fallback", model_name="none", latency_ms=1,
+        outcome="pass", clarified=False, prior_tries=0, npc_style="counter",
+        retry_step=0, question_key="greeting", session_seed=SEED, session_mode="practice",
+    )  # fmt: skip
+
+
+def _outdated_db(path) -> None:
+    """예전 구조(prior_tries 칸이 없음)의 DB 파일을 만들고 기록 한 줄을 넣는다."""
+    db = make_engine(f"sqlite:///{path}")
+    SqlRecorder(db).record(sample_event())
+    db.dispose()
+    con = sqlite3.connect(path)
+    con.execute("ALTER TABLE turn_event DROP COLUMN prior_tries")
+    con.commit()
+    con.close()
+
+
+def test_outdated_db_file_is_kept_aside_and_a_new_one_is_made(tmp_path):
+    # 예전 구조의 DB 파일로 시작하면, 기록이 조용히 사라지는 대신 그 파일을 보관용으로 옮기고 새로 만든다
+    path = tmp_path / "majuchim.db"
+    _outdated_db(path)
+
+    db = make_engine(f"sqlite:///{path}")
+
+    archived = list(tmp_path.glob("majuchim.*.old.db"))
+    assert len(archived) == 1, "예전 파일은 지우지 않고 보관한다"
+    con = sqlite3.connect(archived[0])
+    assert con.execute("SELECT count(*) FROM turn_event").fetchone() == (1,)
+    con.close()
+    eng = engine_with_db(db)  # 새 파일에는 새 구조로 기록이 쌓인다
+    s = eng.start(SID, seed=SEED)
+    eng.turn(s.session_id, "등본")
+    assert len(rows(db)) == 1 and rows(db)[0].prior_tries == 0
+
+
+def test_outdated_db_twice_keeps_both_old_files(tmp_path):
+    path = tmp_path / "majuchim.db"
+    for _ in range(2):
+        _outdated_db(path)
+        make_engine(f"sqlite:///{path}").dispose()
+    assert len(list(tmp_path.glob("majuchim.*.old.db"))) == 2
+
+
+def test_outdated_server_db_cannot_be_moved_so_it_stops():
+    # Postgres(Supabase)는 파일이 아니라 옮길 수 없다: 조용히 기록을 잃지 않게 멈춘다
+    with pytest.raises(OutdatedDatabase, match="turn_event.prior_tries"):
+        archive_outdated_file("postgresql://u@localhost/db", ["turn_event.prior_tries"])
+
+
+def test_db_errors_do_not_carry_user_text(db_engine):
+    # 저장 오류 메시지(로그에 남는다)에 이용자 발화를 싣지 않는다
+    from sqlalchemy.exc import IntegrityError
+
+    event = sample_event()
+    event.id = 1
+    SqlRecorder(db_engine).record(event)
+    again = sample_event()
+    again.id = 1  # 같은 기본 키로 한 번 더 넣어 오류를 낸다
+    again.user_text = "비밀스러운 발화"
+    try:
+        SqlRecorder(db_engine).record(again)
+    except IntegrityError as exc:
+        assert "비밀스러운 발화" not in str(exc)
+    else:
+        raise AssertionError("오류가 나야 한다")
 
 
 def test_uncertain_flag_exists_for_future_ai_scorer():

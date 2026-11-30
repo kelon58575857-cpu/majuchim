@@ -1,18 +1,15 @@
 """기록기 — 턴 하나를 turn_event에 저장한다 (plan.md 4-6).
 힌트 단계 선택 저장소 — 참여자 · 시나리오별로 이용자가 고른 힌트 단계를 저장하고 불러온다 (plan.md 4-8).
 
-기록 · 단계 저장에 실패해도 대화는 계속된다. 오류는 로그에만 남긴다.
+기록 · 단계 저장에 실패해도 대화는 계속된다. 실패는 진행 관리(orchestrator)가 받아 로그에만 남긴다.
 """
 
 import datetime as dt
-import logging
 from typing import Protocol
 
 from sqlmodel import Session
 
 from engine.db import HintChoiceRow, TurnEvent
-
-logger = logging.getLogger(__name__)
 
 
 class Recorder(Protocol):
@@ -24,12 +21,10 @@ class SqlRecorder:
         self._db = db_engine
 
     def record(self, event: TurnEvent) -> None:
-        try:
-            with Session(self._db) as session:
-                session.add(event)
-                session.commit()
-        except Exception:
-            logger.exception("기록 저장 실패 — 대화는 계속한다")
+        # 실패는 밖으로 낸다. 대화를 이어가는 일은 진행 관리가 한 곳에서 맡는다 (orchestrator._record)
+        with Session(self._db) as session:
+            session.add(event)
+            session.commit()
 
 
 class ChoiceStore(Protocol):

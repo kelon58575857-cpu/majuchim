@@ -1,8 +1,11 @@
+import collections
+import csv
 import pathlib
 
 import pytest
 import yaml
 
+from engine.scenario import load_scenarios
 from engine.scoring.base import ScoreResult
 from engine.scoring.rule import RuleScorer
 
@@ -265,3 +268,85 @@ def test_scorer_code_has_no_scenario_content():
     ]:
         text = f.read_text(encoding="utf-8")
         assert not [w for w in words if w in text], f
+
+
+# ---- 채점 연습 데이터 회귀 (plan.md 4-7) ----
+# 세 사람이 서로 보지 않고 판정한 결과(final)와 규칙 채점기가 얼마나 맞는지 본다.
+# 판정이 아직 없으면 일치율 테스트는 건너뛰고, 파일 모양만 검사한다.
+
+GOLDEN = pathlib.Path("data/golden/community_center_certificate.csv")
+GOLDEN_COLUMNS = [
+    "id", "node_id", "curveball_id", "user_text",
+    "label_seongwook", "label_yewon", "label_gayeon", "final",
+]  # fmt: skip
+LABEL_COLUMNS = ("label_seongwook", "label_yewon", "label_gayeon")
+LABELS = {"", "pass", "fail", "clarify"}  # 되묻는 발화는 clarify (임시, 12장 Q13)
+GOLDEN_TARGET = 0.8  # 임시 (12장 Q10): 1차 목표 기준 일치율
+GOLDEN_SCENARIO = load_scenarios("scenarios")["community_center_certificate"]
+
+
+def _golden_rows() -> list[dict[str, str]]:
+    with GOLDEN.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _golden_question(row: dict[str, str]) -> tuple[list[str], str]:
+    """그 줄이 채점할 질문의 (꼭 말해야 할 정보, 질문 모양)."""
+    node = GOLDEN_SCENARIO.nodes[row["node_id"]]
+    if not row["curveball_id"]:
+        return node.required_slots, node.form
+    item = next(i for i in node.curveball.items if i.id == row["curveball_id"])
+    return item.required_slots, item.form
+
+
+def _rule_label(row: dict[str, str]) -> str:
+    """규칙 채점기의 판정. 빈 말은 엔진처럼 되묻기로 본다 (4-4 한 턴 처리 2번)."""
+    if not row["user_text"].strip():
+        return "clarify"
+    required, form = _golden_question(row)
+    result = scorer.score(required, GOLDEN_SCENARIO.slots, row["user_text"], form=form)
+    return "pass" if result.passed else "clarify" if result.clarify else "fail"
+
+
+def test_golden_file_has_the_agreed_shape():
+    with GOLDEN.open(encoding="utf-8", newline="") as f:
+        assert next(csv.reader(f)) == GOLDEN_COLUMNS
+    rows = _golden_rows()
+    assert len({r["id"] for r in rows}) == len(rows), "id가 겹친다"
+    for r in rows:
+        _golden_question(r)  # 없는 장면 · 돌발질문이면 여기서 실패한다
+        assert r["user_text"].strip(), f"{r['id']}: 발화가 비었다"
+        for col in (*LABEL_COLUMNS, "final"):
+            assert r[col] in LABELS, f"{r['id']}: {col} 값 '{r[col]}'"
+        labels = [r[c] for c in LABEL_COLUMNS]
+        if r["final"] and all(labels):  # 세 사람이 모두 판정했으면 final은 다수결
+            top, count = collections.Counter(labels).most_common(1)[0]
+            if count >= 2:
+                assert r["final"] == top, f"{r['id']}: final이 다수결({top})과 다르다"
+
+
+def test_golden_every_question_has_examples():
+    asked = {(r["node_id"], r["curveball_id"]) for r in _golden_rows()}
+    for node_id, node in GOLDEN_SCENARIO.nodes.items():
+        if node.terminal:
+            continue
+        assert (node_id, "") in asked, f"{node_id}: 예시 발화가 없다"
+        for item in node.curveball.items if node.curveball else []:
+            assert (node_id, item.id) in asked, f"{node_id}#{item.id}: 예시 발화가 없다"
+
+
+def test_rule_scorer_agrees_with_team_labels():
+    labeled = [r for r in _golden_rows() if r["final"]]
+    if not labeled:
+        pytest.skip(
+            "채점 연습 데이터의 final 판정이 아직 없다 (4-7, 세 명 판정 후 확인)"
+        )
+    wrong = [r for r in labeled if _rule_label(r) != r["final"]]
+    rate = 1 - len(wrong) / len(labeled)
+    detail = ", ".join(
+        f"{r['id']} '{r['user_text']}' 규칙={_rule_label(r)} 판정={r['final']}"
+        for r in wrong
+    )
+    assert rate >= GOLDEN_TARGET, (
+        f"일치율 {rate:.0%} ({len(labeled)}줄) — 다른 줄: {detail}"
+    )

@@ -71,6 +71,9 @@ export default function ChatScreen({
   const npcEndRef = useRef<number | null>(Date.now()); // 직원 대사를 화면에 보여준 시각
   const inputStartRef = useRef<number | null>(null); // 이번 턴에 처음 글자를 친 시각
   const pendingRef = useRef<TurnRequest | null>(null); // 오류 때 같은 말을 다시 보내려고 보관
+  // 보내는 중인가. sending 상태는 화면을 다시 그린 뒤에야 바뀌어서, 그 전에 두 번 누르면 두 번 다
+  // 보내진다(되묻기가 두 번 기록되고 정리가 빨리 온다). 이 값은 바로 바뀌므로 두 번째 누름을 막는다
+  const busyRef = useRef(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   // [뒤로]와 기기 뒤로 버튼: 확인 후 시나리오 선택으로 (세션은 버린다 — 임시, doc-gap 1번)
@@ -91,6 +94,8 @@ export default function ChatScreen({
 
   // 새 세션으로 처음부터 다시 시작한다 (session_not_found 때)
   async function restart() {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSending(true);
     setError(false);
     try {
@@ -106,11 +111,14 @@ export default function ChatScreen({
       pendingRef.current = null;
       setError(true);
     } finally {
+      busyRef.current = false;
       setSending(false);
     }
   }
 
   async function submit(payload: TurnRequest) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSending(true);
     setError(false);
     pendingRef.current = payload;
@@ -131,12 +139,13 @@ export default function ChatScreen({
         setError(true); // 같은 말은 pendingRef에 남아 있다
       }
     } finally {
+      busyRef.current = false;
       setSending(false);
     }
   }
 
   function send(text: string) {
-    if (sending || finished || error) return;
+    if (busyRef.current || sending || finished || error) return;
     // 임시: 빈 입력으로 [보내기]를 눌러도 말풍선은 "잘 모르겠어요"로 보여준다 (문서에 없는 동작)
     const shown = text.trim() === '' ? DONT_KNOW_TEXT : text;
     setMessages((prev) => [...prev, newMessage('me', shown)]);

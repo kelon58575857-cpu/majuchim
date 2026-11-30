@@ -751,16 +751,20 @@ uv sync
 cp .env.example .env            # 값 채우기 (LLM 키가 없으면 비워둬도 미리 쓴 대사로 동작)
 
 # 개발용 콘솔
-uv run python cli.py community_center_certificate
+uv run --env-file .env python cli.py community_center_certificate
 
 # 서버 API (앱에서 접속하려면 --host 0.0.0.0, 워커는 1개)
-uv run uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+uv run --env-file .env uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 #   → 브라우저에서 http://localhost:8000/docs 로 직접 호출해볼 수 있음
 
-# 테스트 · 코드 정리
+# 테스트 · 코드 정리 (테스트는 .env를 읽지 않는다: 항상 메모리 DB · 미리 쓴 대사)
 uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
+
+- **`--env-file .env`를 꼭 붙인다.** 코드는 `.env` 파일을 직접 읽지 않고 환경 변수만 본다. 빼고 실행하면 LLM 키를 넣어 두어도 아무 경고 없이 미리 쓴 대사만 나온다. `.env`가 없으면 uv가 실행을 멈추므로 처음 한 번 `cp`부터 한다.
+- 실제 LLM이 붙었는지는 `uv run --env-file .env python cli.py --llm-bench 10`으로 확인한다 (완료 기준 4 · 11).
+- 로컬 DB 파일이 예전 구조(지금 기록 구조보다 칸이 적음)면 엔진이 시작할 때 그 파일을 같은 폴더의 보관용 파일로 옮기고(예: `majuchim.db` → `majuchim.20261130-051700.old.db`, 시각은 UTC) 새 파일로 시작한다. 로그에 한 줄 남는다. 예전 기록은 보관용 파일에 그대로 있다 (7-4 DB 규칙 5).
 
 **앱에서 서버에 접속할 때** (`app/.env`의 `EXPO_PUBLIC_API_URL`):
 
@@ -949,6 +953,8 @@ uv run ruff check . && uv run ruff format .
 3. JSON 칸은 **저장하고 읽기만** 한다. JSON 안의 값으로 DB 검색을 하지 않는다.
 4. 중요한 데이터(시나리오, 채점 연습 데이터)는 **저장소 파일**에 둔다. DB에는 버려도 되는 기록만 쌓는다.
 5. 기록 구조를 바꿀 때 "DB 파일 지우고 다시 만들기"로 해결하지 않는다. 8장 절차를 거친다.
+   - 로컬 SQLite 파일이 예전 구조면 지우지 않고 **보관용 파일(`이름.시각.old.db`)로 옮긴 뒤 새로 만든다.** 엔진이 시작할 때 자동으로 한다 (`engine/db.py`). 보관용 파일도 `*.db`라 커밋되지 않는다.
+   - 서버 DB(Supabase)는 파일이 아니라 옮길 수 없으므로 엔진이 시작하지 않고 멈춘다 (`OutdatedDatabase`). 칸을 바꾸는 일은 8장 절차로 한다.
 
 **테스트 DB**: `tests/conftest.py`에서 SQLite 메모리 DB를 쓴다. FastAPI 테스트는 여러 스레드가 같은 DB를 봐야 하므로 연결을 하나로 고정한다.
 
@@ -1062,9 +1068,10 @@ seed에 따라 진행이 달라지는 테스트는 **seed를 직접 넘긴다** 
 LLM_PROVIDER=
 LLM_MODEL=
 LLM_API_KEY=
-LLM_TIMEOUT_SECONDS=2.5
 DATABASE_URL=sqlite:///./majuchim.db
 ```
+
+- LLM 응답 시간 제한(2.5초)은 비밀 정보가 아니라서 `.env`가 아니라 `config/guardrail.yaml`의 `timeout_seconds`에 둔다 (4-5).
 
 **`.gitignore` — Git이 무시할 파일 목록.** 저장소의 **첫 커밋**으로 올린다. 이미 커밋된 파일은 나중에 목록에 넣어도 계속 추적되기 때문이다.
 
@@ -1344,3 +1351,4 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 | v1.3 | 2026-10-07 | **약속 v0 확정** (ADR-001). 엔진 함수 약속에 `list_scenarios()` · `ScenarioInfo` 추가 (`_` 시작 파일 목록 제외, `scenario_id` 오름차순). `client_ts`를 `ClientTimestamps` 모델로 (모르는 키 · 소수 · 문자열은 422, 앱은 `Date.now()`). `StartResult` · `TurnResult`에 `used_fallback` 추가 (화면 표시 안 함). 빈 발화는 엔진에서 실패로 처리. 4-1 코드를 ruff 포맷 모양으로 정리. 용어 2개 추가 | 성욱 (승인: 예원, 확인: 가연) |
 | v1.4 | 2026-11-25 | **힌트 페이딩 — 약속 v0.1** (ADR-003). 처음부터 모범 문장, 같은 질문 2번 연속 통과 시 힌트 단계 −1, 실패 시 +1 (`임시`, Q3) — 모범 문장 → 핵심 단어 → 없음. 단계를 질문(장면 의도)마다 따로 두고 참여자 · 시나리오 · 질문별로 저장해 이어감 (4-8 `hint_progress` 신설). 주민센터 · `_dummy` `hints` 앞 항목을 핵심 단어로 (문구 `임시`). `StartResult.hint` 추가, `TurnResult.hint` 뜻 변경, `turn_event.hint_level` 뜻 변경(답할 때 보고 있던 단계). 범위 밖 '개인별 난이도 자동 조정'에 힌트 단계 예외 명시. D17 추가, Q3 갱신, Q11 추가, 용어 5개 추가 | 성욱 제안 (승인: 예원, 확인: 가연 — 소논문 발표 때 합의) |
 | v1.5 | 2026-11-26 | **창구 말투 · 다시 묻기 · 힌트 단계 고르기 · 돌발질문 묶음 — 약속 v0.2** (ADR-004). 직원은 창구 말투로 먼저 묻고(`npc_v2`), 되묻기("뭐라고요?" · "네?" · 말 없음)는 실패가 아니라 쉬운 말로 다시 말함. 실패하면 같은 말 → 다른 표현 → 쉬운 말, 통과 못 한 턴 4번이면 정리하고 다음 (`임시`, Q12). 결과 넷(`outcome`). 양자택일 질문은 바꿔 말해도 모양 유지(`form: choice`, 안전장치 검사 2개 추가). 힌트 단계에 빈칸 문장 추가, 첫 연습은 모범 문장 · 그 뒤로는 이용자가 고른 단계로 고정 (`hint_choice`, 4-8 `hint_progress` → `hint_choice`). 돌발질문에 고정 `id` · `probe`, `policy: seeded_sample` + `count`, seed 기록(`StartResult.seed`, `session_seed`), 평가 회기(`mode`). 시나리오 양식 규칙 9개로, 4-6 칸 7개 추가, 4-7 `curveball_id`, 2-3 기준 2 · 3 · 5 · 9와 2-2 재현성을 seed 기준으로, 2-4 · 범위 밖 · P3 · 6-6 · 7-5 · 9-3 · 5-2 갱신. D10 · D17 변경, D18~D20 추가, Q3 변경, Q11 갱신, Q12~Q14 추가, 용어 16개 추가 · 갱신. **검수 반영 (2026-11-30)**: 2-3의 1차 판정 기준은 판정 때 글로 되돌리고 'v1.5 동작 기준'을 따로 둠. 양자택일 질문에서 질문 낱말을 따라 하며 되묻는 말은 되묻기, 부탁 · 허락 구하기는 물음표로 끝나도 통과(4-4 정답 판정 규칙 6). 질문 모양 검사는 물음표로 끝나는 마지막 문장으로(4-3 규칙 8 · 4-5). 4-6에 `prior_tries` 추가(v1.5에서 더한 칸은 모두 8개), `npc_style` · `retry_step` 뜻 풀이, 통과 읽는 법 4가지. seed 상한 2147483647 · 틀린 타입은 `ValueError`(4-1 · 4-4). 같은 말 · 정리하는 말의 `used_fallback`(4-4 한 턴 처리 9번). P7 예시 · 1장 · 6-4 · 6-5 · 7-5 고침, Q14 보충, Q15 추가, 용어 1개 추가 · 1개 갱신 | 성욱 제안 (승인: 예원 대기, 확인: 가연 대기) |
+| v1.5.1 | 2026-11-30 | **저장소 점검 반영** (약속 변경 없음). 실행 명령에 `--env-file .env` (5-3, 전에는 `.env`를 아무도 읽지 않아 LLM 키를 넣어도 미리 쓴 대사만 나옴), 쓰지 않는 `LLM_TIMEOUT_SECONDS` 삭제 (7-6). 예전 구조의 로컬 DB 파일은 보관용 파일로 옮기고 새로 만듦, 서버 DB는 멈춤 (5-3, 7-4 DB 규칙 5). 적합성 테스트 3종 · CI · 채점 연습 데이터(판정 칸은 비움) 추가 | 성욱 (리뷰: 예원 · 가연 대기) |
