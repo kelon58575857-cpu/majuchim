@@ -29,6 +29,7 @@ export interface StartResult {
   session_id: string;
   node_id: string; // 시작 장면 ID
   npc_text: string; // 직원의 첫 대사
+  hint: string | null; // 첫 질문과 함께 보여줄 도움말 (힌트 단계 0이면 null)
   used_fallback: boolean; // 화면에 표시하지 않는다 (P6)
 }
 
@@ -43,7 +44,7 @@ export interface TurnResult {
   node_id: string; // 다음에 사용자가 답해야 할 장면
   npc_text: string; // 직원 말풍선. 힌트를 포함하지 않는다
   passed: boolean; // 진행 제어·기록에만 쓰고 화면에 표시하지 않는다 (P6)
-  hint: string | null; // 직원 말풍선과 구분된 도움말 (통과 시 null)
+  hint: string | null; // 다음에 답할 질문과 함께 보여줄 도움말 (힌트 단계 0 · 종료 시 null)
   retry_count: number; // 화면에 표시하지 않는다 (P6)
   finished: boolean; // true면 마침 화면
   used_fallback: boolean; // 화면에 표시하지 않는다 (P6)

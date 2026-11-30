@@ -47,6 +47,27 @@ class TurnEvent(SQLModel, table=True):
     )
 
 
+class HintProgressRow(SQLModel, table=True):
+    """참여자 · 시나리오 · 질문(장면 의도)별 힌트 단계 (plan.md 4-8). 다시 시작할 때 이어간다.
+
+    잃어버려도 모범 문장(가장 구체적인 힌트)부터 다시 시작할 뿐이라 '버려도 되는 기록'이다 (7-4 DB 규칙 4).
+    """
+
+    __tablename__ = "hint_progress"
+
+    participant_code: str = Field(primary_key=True)
+    scenario_id: str = Field(primary_key=True)
+    question_key: str = Field(
+        primary_key=True
+    )  # 기본 질문은 node_id, 돌발질문은 node_id#번호
+    hint_stage: int  # 지금 힌트 단계 (0 = 힌트 없음)
+    correct_streak: int  # 지금 단계에서 연속으로 통과한 횟수
+    updated_at: dt.datetime = Field(
+        default_factory=lambda: dt.datetime.now(dt.UTC),
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
+
+
 def make_engine(url: str | None = None):
     """DB 엔진을 만들고 테이블이 없으면 만든다. url이 없으면 환경 변수 DATABASE_URL을 쓴다."""
     url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL

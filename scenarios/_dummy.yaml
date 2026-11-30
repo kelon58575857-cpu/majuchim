@@ -9,14 +9,14 @@ nodes:
   ask_item:
     npc_intent: 무엇이 필요한지 묻는다
     required_slots: [물건]
-    hints: [필요한 물건 이름을 말해보세요, "'우유 주세요'라고 말해보세요"]
+    hints: ["핵심 단어: 우유", "'우유 주세요'라고 말해보세요"]
     fallback_text: 무엇을 드릴까요?
     next: ask_bag
 
   ask_bag:
     npc_intent: 봉투가 필요한지 묻는다
     required_slots: [봉투]
-    hints: [필요한지 아닌지 말해보세요]
+    hints: ["핵심 단어: 네 · 괜찮아요", "'봉투는 괜찮아요'라고 말해보세요"]
     fallback_text: 봉투 필요하세요?
     next: done
 

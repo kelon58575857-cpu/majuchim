@@ -59,6 +59,13 @@ def test_response_has_used_fallback_and_blank_text_is_not_422():
     assert r.status_code == 200 and r.json()["passed"] is False and r.json()["hint"]
 
 
+def test_start_response_carries_first_hint():
+    # 약속 v0.1: 첫 질문과 함께 보여줄 힌트를 시작 응답에 싣는다 (4-1 · 4-4 힌트 페이딩)
+    started = client.post("/sessions", json={"scenario_id": SID}).json()
+    assert started["hint"] == "'등본 떼러 왔어요'라고 말해보세요"
+    assert started["hint"] not in started["npc_text"]  # 직원 대사와 따로 (D14)
+
+
 def test_client_ts_is_strict():
     sid = client.post("/sessions", json={"scenario_id": SID}).json()["session_id"]
     url = f"/sessions/{sid}/turns"

@@ -34,6 +34,7 @@ interface Props {
   title: string;
   sessionId: string;
   firstNpcText: string;
+  firstHint: string | null; // 첫 질문과 함께 보여줄 도움말 (4-4 힌트 페이딩)
   onBack: () => void;
   onFinish: (messages: ChatMessage[]) => void;
 }
@@ -49,13 +50,14 @@ export default function ChatScreen({
   title,
   sessionId,
   firstNpcText,
+  firstHint,
   onBack,
   onFinish,
 }: Props) {
   const fontsReady = useContext(FontsReadyContext);
   const [sid, setSid] = useState(sessionId);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [newMessage('npc', firstNpcText)]);
-  const [hint, setHint] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(firstHint);
   const [hintPulse, setHintPulse] = useState(0);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -92,7 +94,7 @@ export default function ChatScreen({
       const started = await api.createSession({ scenario_id: scenarioId });
       setSid(started.session_id);
       setMessages([newMessage('npc', started.npc_text)]);
-      setHint(null);
+      setHint(started.hint);
       setFinished(false);
       pendingRef.current = null;
       npcEndRef.current = Date.now();

@@ -56,6 +56,7 @@ export default function App() {
           title={chatStart.scenario.title}
           sessionId={chatStart.started.session_id}
           firstNpcText={chatStart.started.npc_text}
+          firstHint={chatStart.started.hint}
           onBack={() => setScreen('home')}
           onFinish={(finalMessages) => {
             setMessages(finalMessages);
