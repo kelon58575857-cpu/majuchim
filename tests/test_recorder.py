@@ -96,6 +96,21 @@ def test_client_timestamps_and_participant_code_are_stored(db_engine):
     assert a.participant_code == b.participant_code == "P-001"
 
 
+def test_client_timestamps_fit_postgres_columns():
+    # 앱 측정 시각은 Date.now() 밀리초(약 1.7조)라 Postgres integer(약 21억까지)에 들어가지 않는다.
+    # 12월 Supabase 전환 때 앱 턴 기록이 조용히 빠지지 않게 BIGINT여야 한다 (SQLite는 원래 64비트)
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateTable
+
+    ddl = str(CreateTable(TurnEvent.__table__).compile(dialect=postgresql.dialect()))
+    lines = [line.strip().rstrip(",") for line in ddl.splitlines()]
+    cols = dict(line.split(" ", 1) for line in lines if line.startswith("client_"))
+    assert cols == {
+        "client_npc_output_end": "BIGINT",
+        "client_user_input_start": "BIGINT",
+    }
+
+
 class ExplodingRecorder:
     def record(self, event):
         raise RuntimeError("DB 장애")

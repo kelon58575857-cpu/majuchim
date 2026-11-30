@@ -8,7 +8,7 @@ import datetime as dt
 import json
 import os
 
-from sqlalchemy import JSON, Column, DateTime
+from sqlalchemy import JSON, BigInteger, Column, DateTime
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, SQLModel, create_engine
 
@@ -36,8 +36,9 @@ class TurnEvent(SQLModel, table=True):
     scorer_used: str  # rule (12월부터 ai 추가)
     hint_level: int
     retry_count: int
-    client_npc_output_end: int | None = None  # 앱이 보낸 시각 (ms)
-    client_user_input_start: int | None = None
+    # 앱이 보낸 시각 (ms epoch, 약 1.7조). Postgres integer(약 21억까지)를 넘으므로 BIGINT
+    client_npc_output_end: int | None = Field(default=None, sa_type=BigInteger)
+    client_user_input_start: int | None = Field(default=None, sa_type=BigInteger)
     prompt_version: str  # 예: npc_v1 (미리 쓴 대사만 썼으면 fallback)
     model_name: str  # LLM 모델 이름 (LLM 미사용 시 none)
     latency_ms: int  # 엔진 처리 시간 (LLM 대기 포함 — 임시 해석, 문서 빈칸)
