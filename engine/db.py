@@ -41,27 +41,36 @@ class TurnEvent(SQLModel, table=True):
     prompt_version: str  # 예: npc_v1 (미리 쓴 대사만 썼으면 fallback)
     model_name: str  # LLM 모델 이름 (LLM 미사용 시 none)
     latency_ms: int  # 엔진 처리 시간 (LLM 대기 포함 — 임시 해석, 문서 빈칸)
+    # 이번 턴의 결과: pass 통과 · clarify 되묻기 · fail 실패 · wrap 정리하고 넘어감 (ADR-004)
+    outcome: str
+    # 이 질문에서 되묻기(또는 침묵)가 있었는가 (이번 턴 포함) — '되묻고 통과'를 가린다
+    clarified: bool
+    # 이 질문에서 이번 턴 전에 통과하지 못한 턴 수 (실패 + 되묻기). 통과 줄에서 0이면 한 번에 통과
+    prior_tries: int
+    # 아래 둘은 이번 발화 '뒤에' 나간 직원 대사의 것이다. 이용자가 듣고 답한 대사는 앞 줄을 본다
+    npc_style: str  # 말투: counter 창구 말투 · easy 쉬운 말
+    retry_step: int  # 0 처음 · 1 같은 말 · 2 다른 표현 · 3 쉬운 말
+    # 채점한 질문 — 기본 질문은 node_id, 돌발질문은 node_id#돌발질문 id
+    question_key: str
+    session_seed: int  # 이 회기의 seed — 같은 seed + 같은 입력이면 같은 진행 (재현성)
+    session_mode: str  # practice 연습 · evaluation 평가
     created_at: dt.datetime = Field(
         default_factory=lambda: dt.datetime.now(dt.UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
 
 
-class HintProgressRow(SQLModel, table=True):
-    """참여자 · 시나리오 · 질문(장면 의도)별 힌트 단계 (plan.md 4-8). 다시 시작할 때 이어간다.
+class HintChoiceRow(SQLModel, table=True):
+    """참여자 · 시나리오별로 이용자가 고른 힌트 단계 (plan.md 4-8). 다시 연습할 때 이 단계로 시작한다.
 
-    잃어버려도 모범 문장(가장 구체적인 힌트)부터 다시 시작할 뿐이라 '버려도 되는 기록'이다 (7-4 DB 규칙 4).
+    잃어버려도 첫 연습처럼 모범 문장부터 다시 시작할 뿐이라 '버려도 되는 기록'이다 (7-4 DB 규칙 4).
     """
 
-    __tablename__ = "hint_progress"
+    __tablename__ = "hint_choice"
 
     participant_code: str = Field(primary_key=True)
     scenario_id: str = Field(primary_key=True)
-    question_key: str = Field(
-        primary_key=True
-    )  # 기본 질문은 node_id, 돌발질문은 node_id#번호
-    hint_stage: int  # 지금 힌트 단계 (0 = 힌트 없음)
-    correct_streak: int  # 지금 단계에서 연속으로 통과한 횟수
+    hint_stage: int  # 고른 힌트 단계 (3 모범 문장, 2 빈칸 문장, 1 핵심 단어, 0 없음)
     updated_at: dt.datetime = Field(
         default_factory=lambda: dt.datetime.now(dt.UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),

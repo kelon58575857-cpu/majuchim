@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import AppText from '../components/AppText';
 import { api } from '../api';
-import type { ScenarioInfo, StartResult } from '../api';
+import type { HintStage, ScenarioInfo, StartResult } from '../api';
 import { comingSoon } from '../comingSoon';
 import Illustration, { sceneIllustration } from '../components/Illustration';
 import PrimaryButton from '../components/PrimaryButton';
@@ -23,10 +23,11 @@ type LoadState =
   | { kind: 'ready'; scenarios: ScenarioInfo[] };
 
 interface Props {
+  hintChoiceFor: (scenarioId: string) => HintStage | null; // 고른 힌트 단계 (없으면 첫 연습)
   onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
 }
 
-export default function ScenarioSelectScreen({ onStarted }: Props) {
+export default function ScenarioSelectScreen({ hintChoiceFor, onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
@@ -50,7 +51,11 @@ export default function ScenarioSelectScreen({ onStarted }: Props) {
     setStartError(false);
     try {
       // 세션을 만들면 대화 화면으로 넘어간다 (화면 이동은 App이 한다)
-      onStarted(scenario, await api.createSession({ scenario_id: scenario.scenario_id }));
+      const started = await api.createSession({
+        scenario_id: scenario.scenario_id,
+        hint_choice: hintChoiceFor(scenario.scenario_id),
+      });
+      onStarted(scenario, started);
     } catch {
       setStartError(true);
       setStarting(false);

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../api';
-import type { ScenarioInfo, StartResult } from '../api';
+import type { HintStage, ScenarioInfo, StartResult } from '../api';
 import AppText from '../components/AppText';
 import Avatar from '../components/Avatar';
 import HintCard from '../components/HintCard';
@@ -22,6 +22,7 @@ type LoadState =
   | { kind: 'ready'; scenario: ScenarioInfo | null };
 
 interface Props {
+  hintChoiceFor: (scenarioId: string) => HintStage | null; // 고른 힌트 단계 (없으면 첫 연습)
   onStarted: (scenario: ScenarioInfo, started: StartResult) => void;
 }
 
@@ -44,7 +45,7 @@ function PracticePreview() {
   );
 }
 
-export default function HomeScreen({ onStarted }: Props) {
+export default function HomeScreen({ hintChoiceFor, onStarted }: Props) {
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' });
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState(false);
@@ -68,7 +69,11 @@ export default function HomeScreen({ onStarted }: Props) {
     setStarting(true);
     setStartError(false);
     try {
-      onStarted(scenario, await api.createSession({ scenario_id: scenario.scenario_id }));
+      const started = await api.createSession({
+        scenario_id: scenario.scenario_id,
+        hint_choice: hintChoiceFor(scenario.scenario_id),
+      });
+      onStarted(scenario, started);
     } catch {
       setStartError(true);
       setStarting(false);

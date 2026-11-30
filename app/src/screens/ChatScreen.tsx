@@ -1,7 +1,8 @@
 // 대화 화면 — 직원과 주고받는 말풍선, 도움말 카드, 입력창.
 // 규칙:
 //  - 다음 화면으로 갈지는 응답의 finished로만 정한다 (P3). 통과 여부를 앱이 판단하지 않는다.
-//  - passed · retry_count · used_fallback은 읽지도, 화면에 보여주지도 않는다 (P6).
+//  - passed · retry_count · used_fallback · outcome은 읽지도, 화면에 보여주지도 않는다 (P6).
+//  - [잘 모르겠어요]는 빈 말을 보낸다. 서버는 이것을 되묻기로 보고 직원이 쉬운 말로 다시 말한다 (4-4).
 //  - 힌트는 직원 말풍선이 아니라 따로 떨어진 도움말 카드로만 보여준다 (D14).
 //  - client_ts 두 값은 Date.now() 정수이고 턴마다 새로 잰다 (4-2).
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import {
 } from 'react-native';
 import AppText from '../components/AppText';
 import { ApiError, api } from '../api';
-import type { TurnRequest } from '../api';
+import type { HintStage, TurnRequest } from '../api';
 import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
@@ -34,7 +35,8 @@ interface Props {
   title: string;
   sessionId: string;
   firstNpcText: string;
-  firstHint: string | null; // 첫 질문과 함께 보여줄 도움말 (4-4 힌트 페이딩)
+  firstHint: string | null; // 첫 질문과 함께 보여줄 도움말 (4-4)
+  hintChoice: HintStage | null; // 처음부터 다시 할 때 보낼 힌트 단계 (없으면 첫 연습)
   onBack: () => void;
   onFinish: (messages: ChatMessage[]) => void;
 }
@@ -51,6 +53,7 @@ export default function ChatScreen({
   sessionId,
   firstNpcText,
   firstHint,
+  hintChoice,
   onBack,
   onFinish,
 }: Props) {
@@ -91,7 +94,7 @@ export default function ChatScreen({
     setSending(true);
     setError(false);
     try {
-      const started = await api.createSession({ scenario_id: scenarioId });
+      const started = await api.createSession({ scenario_id: scenarioId, hint_choice: hintChoice });
       setSid(started.session_id);
       setMessages([newMessage('npc', started.npc_text)]);
       setHint(started.hint);
