@@ -109,7 +109,18 @@ def make_engine(url: str | None = None):
     """
     url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
     engine = _create(url)
-    missing = _missing_columns(engine)
+    missing, narrow = _outdated_columns(engine)
+    if narrow:  # 서버 DB에서만 생긴다. 파일이 아니라 옮길 수 없으니 고칠 문장을 알려 주고 멈춘다
+        engine.dispose()
+        fixes = " ".join(
+            f"ALTER TABLE {t} ALTER COLUMN {c} TYPE BIGINT;" for t, c in narrow
+        )
+        raise OutdatedDatabase(
+            "DB 칸 종류가 지금 기록 구조와 다르다 (BIGINT여야 함: "
+            + ", ".join(f"{t}.{c}" for t, c in narrow)
+            + "). 이대로면 앱 기록이 저장될 때마다 실패한다. 한 번 실행하라: "
+            + fixes
+        )
     if missing:
         engine.dispose()  # 파일을 옮기기 전에 연결을 닫는다
         archived = archive_outdated_file(url, missing)
@@ -126,16 +137,28 @@ class OutdatedDatabase(RuntimeError):
     """DB의 표가 지금 기록 구조(4-6 · 4-8)보다 칸이 적은데, 파일로 옮겨 보관할 수 없을 때."""
 
 
-def _missing_columns(engine) -> list[str]:
-    """지금 기록 구조에 있는데 DB 표에 없는 칸 ('표.칸' 모양)."""
+def _outdated_columns(engine) -> tuple[list[str], list[tuple[str, str]]]:
+    """지금 기록 구조와 맞지 않는 칸: (없는 칸 '표.칸' 목록, BIGINT여야 하는데 좁은 칸 (표, 칸) 목록).
+
+    표가 이미 있으면 create_all은 칸을 붙이지도, 종류를 바꾸지도 않는다. 칸 종류는 서버 DB만 본다:
+    SQLite 정수는 늘 64비트라 앱 시각(ms, 약 1.7조)이 들어간다. Postgres integer는 약 21억까지다.
+    """
     inspector = sa.inspect(engine)
+    server = engine.dialect.name != "sqlite"
     missing: list[str] = []
+    narrow: list[tuple[str, str]] = []
     for table in SQLModel.metadata.sorted_tables:
-        have = {c["name"] for c in inspector.get_columns(table.name)}
-        missing += [
-            f"{table.name}.{c.name}" for c in table.columns if c.name not in have
-        ]
-    return missing
+        have = {c["name"]: c["type"] for c in inspector.get_columns(table.name)}
+        for col in table.columns:
+            if col.name not in have:
+                missing.append(f"{table.name}.{col.name}")
+            elif (
+                server
+                and isinstance(col.type, sa.BigInteger)
+                and not isinstance(have[col.name], sa.BigInteger)
+            ):
+                narrow.append((table.name, col.name))
+    return missing, narrow
 
 
 def archive_outdated_file(url: str, missing: list[str]) -> pathlib.Path:
@@ -157,5 +180,14 @@ def archive_outdated_file(url: str, missing: list[str]) -> pathlib.Path:
     while target.exists():  # 같은 초에 두 번 옮길 때
         target = path.with_name(f"{path.stem}.{stamp}-{n}.old{path.suffix}")
         n += 1
-    path.rename(target)
+    try:
+        path.rename(target)
+    except OSError as exc:
+        # Windows는 다른 프로그램이 연 파일의 이름을 바꿀 수 없다 (WinError 32). 파일은 그대로 남는다
+        raise OutdatedDatabase(
+            f"예전 구조의 DB 파일({path})을 보관용 파일로 옮기지 못했다:"
+            " 다른 프로그램이 DB 파일을 쓰고 있다."
+            " 예전 서버 · DB Browser 같은 프로그램을 닫고 다시 실행하라."
+            f" (빠진 칸: {', '.join(missing)}, 원인: {type(exc).__name__})"
+        ) from None
     return target

@@ -303,3 +303,83 @@ def test_sql_choice_store_saves_updates_and_loads(db_engine):
     with Session(db_engine) as s:
         # 참여자 · 시나리오당 한 줄
         assert len(list(s.exec(select(HintChoiceRow)))) == 2
+
+
+def test_outdated_db_file_in_use_stops_with_a_clear_message(tmp_path, monkeypatch):
+    # Windows는 다른 프로그램(예전 서버, DB Browser)이 연 파일의 이름을 바꿀 수 없다 (WinError 32)
+    path = tmp_path / "majuchim.db"
+    _outdated_db(path)
+
+    def in_use(self, target):
+        raise PermissionError(32, "다른 프로세스가 파일을 사용 중")
+
+    monkeypatch.setattr(pathlib.Path, "rename", in_use)
+    with pytest.raises(OutdatedDatabase, match="다른 프로그램이 DB 파일을 쓰고 있다"):
+        make_engine(f"sqlite:///{path}")
+    assert path.exists() and not list(tmp_path.glob("*.old.db")), (
+        "원래 파일은 그대로 둔다"
+    )
+
+
+def _old_server_table(path) -> None:
+    """BIGINT 전(#23 전)에 만든 표: 앱 시각 칸이 INTEGER다 (11월 Supabase 리허설 때 남은 표 모양)."""
+    import sqlalchemy as sa
+    from sqlmodel import SQLModel
+
+    old = sa.MetaData()
+    sa.Table(
+        "turn_event",
+        old,
+        *[
+            sa.Column(
+                c.name,
+                sa.Integer if c.name.startswith("client_") else c.type,
+                primary_key=c.primary_key,
+                nullable=c.nullable,
+            )
+            for c in SQLModel.metadata.tables["turn_event"].columns
+        ],
+    )
+    db = sa.create_engine(f"sqlite:///{path}")
+    old.create_all(db)
+    db.dispose()
+
+
+def test_server_db_with_narrow_time_columns_stops_and_says_how_to_fix(
+    tmp_path, monkeypatch
+):
+    # Postgres integer(약 21억)에는 앱 시각(ms, 약 1.7조)이 안 들어간다. 칸 이름은 다 있어도 멈춘다
+    import engine.db as db_module
+
+    path = tmp_path / "server.db"
+    _old_server_table(path)
+    real_create = db_module._create
+
+    def as_server_db(url):
+        eng = real_create(url)
+        eng.dialect.name = (
+            "postgresql"  # 여기엔 Postgres가 없어 서버 DB처럼 보이게 한다
+        )
+        return eng
+
+    monkeypatch.setattr(db_module, "_create", as_server_db)
+    with pytest.raises(OutdatedDatabase) as err:
+        make_engine(f"sqlite:///{path}")
+    msg = str(err.value)
+    for col in ("client_npc_output_end", "client_user_input_start"):
+        assert f"ALTER TABLE turn_event ALTER COLUMN {col} TYPE BIGINT;" in msg
+
+
+def test_sqlite_file_with_old_integer_time_columns_is_fine(tmp_path):
+    # SQLite 정수는 늘 64비트라 종류가 INTEGER여도 큰 시각이 그대로 들어간다
+    path = tmp_path / "majuchim.db"
+    _old_server_table(path)
+    db = make_engine(f"sqlite:///{path}")
+    assert not list(tmp_path.glob("*.old.db"))
+    eng = engine_with_db(db)
+    s = eng.start(SID, seed=SEED)
+    ts = ClientTimestamps(
+        npc_output_end=1_764_480_000_000, user_input_start=1_764_480_004_200
+    )
+    eng.turn(s.session_id, "등본", ts)
+    assert rows(db)[0].client_npc_output_end == 1_764_480_000_000

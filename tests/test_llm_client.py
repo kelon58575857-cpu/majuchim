@@ -117,10 +117,20 @@ def test_total_timeout_does_not_wait_for_slow_response(server):
     client = AnthropicClient("m", KEY, f"{server.base}/v1/messages")
     started = time.monotonic()
     with pytest.raises(
-        (TimeoutError, LLMError)
-    ):  # 어느 쪽이든 늦게까지 기다리지 않는다
+        LLMError
+    ):  # 시간 초과도 LLMError로 (호출하는 쪽은 LLMError만 받는다)
         client.complete("p", 0.3)
     assert time.monotonic() - started < 1.0
+
+
+def test_total_timeout_is_an_llm_error_on_every_os(monkeypatch):
+    # 연결이 오래 걸려 전체 대기 시간을 넘기는 경우 (Windows는 닫힌 포트에 약 2초 재시도한다)
+    monkeypatch.setattr(
+        AnthropicClient, "_call", lambda self, request, timeout: time.sleep(1)
+    )
+    client = AnthropicClient("m", KEY, "http://127.0.0.1:9/v1/messages")
+    with pytest.raises(LLMError, match="시간 초과"):
+        client.complete("p", 0.2)
 
 
 def test_http_error_raises_without_leaking_key_or_body(server):
