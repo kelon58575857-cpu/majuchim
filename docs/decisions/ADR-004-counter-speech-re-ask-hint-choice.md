@@ -428,5 +428,5 @@ PR을 올린 뒤 시니어 개발자 관점의 검수를 한 번 더 받았다. 
 
 **이 PR 밖의 것** — 검수 중에 찾았지만 v1.5와 상관없이 main에 있던 문제다.
 
-- 앱 측정 시각 두 칸(`client_npc_output_end` · `client_user_input_start`)은 Postgres로 옮기면 `integer`(32비트)가 되어 `Date.now()` 값(약 1.7조)이 들어가지 않는다. 그대로 12월 전환을 하면 앱에서 온 턴 기록이 저장되지 않는다 (대화는 계속돼서 눈에 띄지 않는다). main 기준 별도 PR(`fix/engine-client-ts-bigint`)로 BIGINT로 고친다.
+- 앱 측정 시각 두 칸(`client_npc_output_end` · `client_user_input_start`)은 Postgres로 옮기면 `integer`(32비트)가 되어 `Date.now()` 값(약 1.7조)이 들어가지 않는다. 그대로 12월 전환을 하면 앱에서 온 턴 기록이 저장되지 않는다 (대화는 계속돼서 눈에 띄지 않는다). main 기준 별도 PR #23(`fix/engine-client-ts-bigint`)으로 BIGINT로 고친다.
 - 적합성 테스트(`tests/test_fitness.py`) · CI 설정(`.github/workflows/`) · 채점 연습 데이터(`data/golden/`)가 어느 브랜치에도 없다. plan.md 7-5 · 4-7이 있다고 전제하는 것들이라 따로 다룬다. 이번 검수에서는 plan.md 7-5의 적합성 테스트 코드를 그대로 돌려 통과를 확인했다.
