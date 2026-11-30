@@ -1,0 +1,18 @@
+name: majuchim
+services:
+  app:
+    image: majuchim-app:latest
+    container_name: majuchim-app
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./key.json:/secrets/key.json:ro
+      - ./data:/data
+  caddy:
+    image: caddy:2
+    container_name: majuchim-caddy
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy-data:/data

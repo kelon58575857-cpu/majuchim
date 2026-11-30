@@ -139,3 +139,20 @@ POST /voice/transcribe              → HeardUtterance
   └─ action = send  → POST /sessions/{id}/turns {user_text: text, client_ts}
                       → TurnResult → npc_text 재생, hint는 따로 표시
 ```
+
+## 10. 음성공학 수업 내용 반영 (2026-11, 브랜치 `feat/voice-demo`)
+
+수업(W2~W11) 중 마주침에 맞는 것만 가져왔다. 수업 코드를 복사하지 않고 구조만 마주침 규칙(P1·P3·P6)에 맞춰 다시 썼다.
+
+| 수업 | 반영 | 위치 | 상태 |
+|---|---|---|---|
+| W7 지연 측정 | 한 턴의 단계별 시간(STT · 대화 엔진 · TTS)을 시험 화면 ⑥에 표시. 합성 시간은 `/voice/synthesize` 응답 헤더 `x-synth-ms` | `api/voice.py`, `tools/voice_lab.html` | 가짜 엔진으로 확인. 실제 Whisper·Google TTS·LLM 포함 시간은 아직 안 잼. 한 턴의 시작·끝 정의는 팀 합의 전 |
+| W8 입력 가드레일 | 위기 발화 **감지**: `HeardUtterance.alerts` (예: `self_harm`, `abuse`). 감지해도 대화 흐름을 바꾸지 않는다(P3). 패턴은 `config/voice.yaml`의 `safety` | `voice/safety.py` | 오탐 시험(“문제를 맞았어요” 등)은 통과. 놓치는 표현(재현율)은 측정 안 함, 패턴은 임시값 |
+| W10 잡음제거 | STT 앞에 noisereduce를 끼움. 기본 꺼짐(`VOICE_DENOISE=nr`로 켬). 지표는 원본으로 측정 | `voice/denoise.py`, `tools/noise_eval.py` | **효과 없음 또는 역효과일 수 있음**: 합성 음성 1문장 시험에서 켠 쪽이 같거나 나빴다(SNR 5·0dB에서 오류율 상승). 켜지 말고 실제 사람 목소리 여러 문장으로 다시 잴 것 |
+| W2 형식 점검 | 새 코드 없음. 이미 16kHz 모노 16비트 WAV를 요구하고 `metrics_error`로 알린다(3장) | — | — |
+
+**약속 변경 필요:** `HeardUtterance`에 `alerts` 칸이 늘었다(기본 `[]`, 기존 필드는 그대로). `/voice/*`는 아직 공식 약속이 아니므로 contract 이슈(8장)에 함께 올린다. `alerts`도 연구자·앱 내부용이며 사용자 화면에 그대로 보이지 않는다(P6).
+
+**수업 내용 중 넣지 않은 것:** 따라 말하기(W6, P7과 충돌), 화자 인증(W10, 생체정보), 통화 기억(W9, Q7과 충돌), 감정 인식(W11, 한국어 부정확·윤리 검토 필요), Google STT(W4, 외부 전송 합의 필요).
+
+**`alerts`는 DB에 저장하지 않는다.** `voice_event` 테이블 구조를 바꾸지 않았다. 기록이 필요하면 기록기 변경을 따로 제안한다.

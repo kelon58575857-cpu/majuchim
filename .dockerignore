@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+key.json
+.cache
+__pycache__
+.pytest_cache
+.ruff_cache
+tests
+docs
+*.db
+*.wav
+CLAUDE.local.md
