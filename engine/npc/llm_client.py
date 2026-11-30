@@ -62,7 +62,12 @@ class _HttpClient:
         request = self._request(prompt)
         # 소켓 시간 제한도 같이 걸어 두어, 늦은 응답을 기다리는 스레드가 오래 남지 않게 한다
         future = _POOL.submit(self._call, request, timeout_seconds)
-        return _strip_code_fence(future.result(timeout=timeout_seconds))
+        try:
+            text = future.result(timeout=timeout_seconds)
+        except concurrent.futures.TimeoutError:
+            # 전체 대기 시간을 넘겼다 (Windows는 닫힌 포트에 연결할 때 약 2초 재시도해서 여기로 온다)
+            raise LLMError("LLM 시간 초과") from None
+        return _strip_code_fence(text)
 
     def _call(self, request: urllib.request.Request, timeout_seconds: float) -> str:
         try:
