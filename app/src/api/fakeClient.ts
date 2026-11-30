@@ -9,7 +9,8 @@
 // 흉내 내는 동작 (ADR-004)
 //   - 힌트 단계: 첫 연습은 모범 문장(3), hint_choice가 오면 그 단계로 회기 내내 고정
 //   - 되묻기: 빈 말 · "네?" · "뭐라고요?" 같은 말 → 실패로 세지 않고 쉬운 말
-//     양자택일 질문에서는 질문 낱말을 되묻는 말("표시요?")도 되묻기 (정답 표현이 들어 있어도)
+//     양자택일 질문에서는 질문 낱말을 되묻는 말("표시요?")도 되묻기 (정답 표현이 들어 있어도).
+//     단 부탁 · 허락 구하기("가려 주시겠어요?" · "가려도 돼요?")는 고른 답
 //   - 실패: 같은 말 다시 → 다른 표현 → 쉬운 말, 통과 못 한 턴이 4번이면 직원이 정리하고 다음으로
 //   - 돌발질문: 연습용 3개 중 2개를 seed로 골라 파일 순서대로. 평가용은 mode=evaluation에서만
 //
@@ -302,6 +303,14 @@ function asksBack(userText: string): boolean {
   return CLARIFY_WORDS.some((word) => spoken.includes(word));
 }
 
+// 부탁 · 허락 구하기인가 ("가려 주시겠어요?" · "빼 줄래요?" · "가려도 돼요?").
+// 실제 창구라면 직원이 그대로 해 줄 말이라 물음표로 끝나도 고른 답이다 (서버는 형태소로 본다)
+const REQUEST = /(주|줘|줄|주실|주시)[^\s]*\s*[?？]?\s*$|주실\s*수|도\s*(돼|되|될)/;
+
+function isRequest(userText: string): boolean {
+  return REQUEST.test(userText.trim());
+}
+
 // 다음 질문으로 간다. 질문마다의 상태는 처음으로
 function nextQuestion(session: FakeSession): void {
   session.retryCount = 0;
@@ -378,10 +387,12 @@ async function sendTurn(sessionId: string, req: TurnRequest): Promise<TurnResult
   if (session.finished) throw new ApiError(409, 'session_finished');
 
   const question = currentQuestion(session);
-  // 양자택일 질문은 직원이 두 갈래 낱말을 먼저 말해 준다. 그 낱말을 되묻는 말은 대답이 아니다 (4-4 규칙 6)
+  // 양자택일 질문은 직원이 두 갈래 낱말을 먼저 말해 준다. 그 낱말을 되묻는 말은 대답이 아니다 (4-4 규칙 6).
+  // 부탁 · 허락 구하기는 물음표로 끝나도 고른 답이다
   const echoesOptions =
     question.form === 'choice' &&
-    (asksBack(req.user_text) || /[?？]\s*$/.test(req.user_text));
+    (asksBack(req.user_text) ||
+      (/[?？]\s*$/.test(req.user_text) && !isRequest(req.user_text)));
   const passed = isPassed(question, req.user_text) && !echoesOptions;
   const askedBack = !passed && (echoesOptions || asksBack(req.user_text));
   let outcome: Outcome;

@@ -43,6 +43,24 @@ def _is_question(text: str) -> bool:
     return text.rstrip().endswith(("?", "？"))
 
 
+def _is_request(tokens: tuple[tuple[str, str], ...]) -> bool:
+    """부탁 · 허락 구하기 모양인가: '-어 주다'("가려 주시겠어요?") 또는 '-어도 되다'("가려도 돼요?").
+
+    실제 창구에서는 이런 말을 들으면 직원이 그대로 해 준다. 물음표로 끝나도 고른 답이다 (규칙 6).
+    """
+    for i, (form, tag) in enumerate(tokens):
+        if form == "주" and tag == "VX":
+            return True
+        if (
+            form == "어도"
+            and tag == "EC"
+            and i + 1 < len(tokens)
+            and tokens[i + 1][0] == "되"
+        ):
+            return True
+    return False
+
+
 def _is_function_word(tag: str) -> bool:
     """조사(J..), 어미(E..), 이다(VCP)는 의미 있는 말을 세지 않고 건너뛴다."""
     return tag.startswith(("J", "E")) or tag == "VCP"
@@ -79,9 +97,11 @@ class RuleScorer:
         ]
         passed = bool(tokens) and len(filled) == len(required_slots)
         asks_back = self._asks_back(user_text, tokens)
-        if passed and form == "choice" and (asks_back or _is_question(user_text)):
+        echoes = _is_question(user_text) and not _is_request(tokens)
+        if passed and form == "choice" and (asks_back or echoes):
             # 양자택일 질문은 직원이 두 갈래 낱말(표시 · 가려)을 먼저 말해 준다. 그 낱말을 되묻는 말
-            # ("표시요?" · "표시가 뭐예요?")은 정답 표현이 들어 있어도 대답이 아니라 되묻기다 (규칙 6)
+            # ("표시요?" · "표시가 뭐예요?")은 정답 표현이 들어 있어도 대답이 아니라 되묻기다 (규칙 6).
+            # 부탁 · 허락 구하기("가려 주시겠어요?" · "가려도 돼요?")는 물음표로 끝나도 고른 답이다
             return ScoreResult(
                 passed=False, filled_slots=filled, uncertain=False, clarify=True
             )

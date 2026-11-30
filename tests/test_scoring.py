@@ -201,6 +201,30 @@ def test_either_or_answers_still_pass(text):
     assert (r.passed, r.clarify) == (True, False)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "가려 주시겠어요?",
+        "가려 주세요?",
+        "빼 줄래요?",
+        "안 나오게 해 주실래요?",
+        "가려 주실 수 있어요?",
+        "가려도 돼요?",
+        "안 나오게 해도 될까요?",
+    ],
+)
+def test_polite_requests_on_either_or_questions_pass(text):
+    # 실제 창구라면 직원이 그대로 해 줄 말이다. 물음표로 끝나도 부탁 · 허락 구하기는 고른 답 (규칙 6)
+    r = scorer.score(["표시여부"], SLOTS, text, form="choice")
+    assert (r.passed, r.clarify) == (True, False)
+
+
+def test_a_request_mixed_with_asking_back_is_still_asking_back():
+    # 못 알아들었다는 말이 섞이면 부탁 모양이어도 되묻기
+    r = scorer.score(["표시여부"], SLOTS, "뭐라고요? 가려 주시겠어요?", form="choice")
+    assert (r.passed, r.clarify) == (False, True)
+
+
 def test_open_question_answer_with_question_mark_still_passes():
     # 열린 질문은 직원이 정답 낱말을 먼저 말해 주지 않으므로 "등본이요?"도 대답이다
     r = scorer.score(["서류종류"], SLOTS, "등본이요?")
