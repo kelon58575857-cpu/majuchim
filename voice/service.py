@@ -23,6 +23,7 @@ from voice.fake import FakeStt, FakeTts
 from voice.google_tts import GoogleTts
 from voice.metrics import MetricsConfig, SpeechMetrics, measure
 from voice.recorder import VoiceRecorder, make_voice_db
+from voice.safety import SafetyConfig, detect_alerts
 from voice.whisper import WhisperConfig, WhisperStt
 
 
@@ -44,6 +45,7 @@ class VoiceConfig(BaseModel):
     recognition: RecognitionConfig
     whisper: WhisperConfig
     limits: LimitsConfig
+    safety: SafetyConfig
 
 
 def load_voice_config(path: str = "config/voice.yaml") -> VoiceConfig:
@@ -61,6 +63,8 @@ class HeardUtterance(BaseModel):
     metrics: SpeechMetrics | None
     metrics_error: str | None
     stt_latency_ms: int
+    # 위기 발화 감지 신호(self_harm 등). 감지만 한다 — 대응은 앱·대화 엔진이 정한다. 사용자 화면에 그대로 보이지 않는다
+    alerts: list[str] = []
 
 
 class VoiceEngine:
@@ -114,6 +118,7 @@ class VoiceEngine:
             text=text, confidence=transcript.confidence, action=action,
             reason=reason, metrics=metrics, metrics_error=metrics_error,
             stt_latency_ms=stt_ms,
+            alerts=detect_alerts(text, self._cfg.safety) if text else [],
         )  # fmt: skip
         if self._recorder:
             self._recorder.record(session_id, self._stt.name, heard)
