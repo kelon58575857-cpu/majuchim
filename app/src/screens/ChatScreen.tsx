@@ -5,6 +5,9 @@
 //  - [잘 모르겠어요]는 빈 말을 보낸다. 서버는 이것을 되묻기로 보고 직원이 쉬운 말로 다시 말한다 (4-4).
 //  - 힌트는 직원 말풍선이 아니라 따로 떨어진 도움말 카드로만 보여준다 (D14).
 //  - client_ts 두 값은 Date.now() 정수이고 턴마다 새로 잰다 (4-2).
+//  - 음성(웹 전용, 서버 주소가 있을 때만): 마이크로 말하면 서버가 글자로 바꿔 평소 보내기와 같은 길로 보낸다.
+//    직원 답은 목소리로도 읽어 준다. 점수 · 신뢰도 · 위기 신호 등은 읽지도 보여주지도 않는다 (P6).
+//    잘 못 들었을 때(retry)는 사용자 잘못이 아니므로 부드러운 안내만 하고 보내지 않는다.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -18,17 +21,26 @@ import {
   View,
 } from 'react-native';
 import AppText from '../components/AppText';
-import { ApiError, api } from '../api';
+import { ApiError, api, voiceApi } from '../api';
 import type { HintStage, TurnRequest } from '../api';
 import ChatBubble from '../components/ChatBubble';
 import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
+import MicButton from '../components/MicButton';
 import PrimaryButton from '../components/PrimaryButton';
 import { FontsReadyContext, colors, fontFamilyFor, fontSize, size, spacing } from '../theme';
+import { createRecorder, recorderSupported } from '../voice/recorder';
+import type { Recorder } from '../voice/recorder';
+import { playBlob } from '../voice/player';
+import type { Playback } from '../voice/player';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
 const DONT_KNOW_TEXT = '잘 모르겠어요';
+// 임시: 음성 안내 문구 (비난 없는 말투, doc-gap 7번과 같은 방식)
+const RETRY_VOICE_TEXT = '잘 못 들었어요. 다시 말씀해 주세요';
+const MIC_DENIED_TEXT = '마이크를 쓸 수 없어요. 글자로 답해 주세요';
+const VOICE_ERROR_TEXT = '소리를 글자로 바꾸지 못했어요. 다시 말씀해 주세요';
 
 interface Props {
   scenarioId: string; // session_not_found일 때 새 세션을 만들려고 필요하다
@@ -66,6 +78,11 @@ export default function ChatScreen({
   const [sending, setSending] = useState(false);
   const [finished, setFinished] = useState(false);
   const [error, setError] = useState(false);
+  const voiceEnabled = voiceApi !== null && recorderSupported; // 서버가 없거나 웹이 아니면 마이크를 숨긴다
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [speakerOn, setSpeakerOn] = useState(true);
 
   // 값이 바뀌어도 화면을 다시 그릴 필요 없는 것들은 ref에 둔다.
   const npcEndRef = useRef<number | null>(Date.now()); // 직원 대사를 화면에 보여준 시각
@@ -75,6 +92,10 @@ export default function ChatScreen({
   // 보내진다(되묻기가 두 번 기록되고 정리가 빨리 온다). 이 값은 바로 바뀌므로 두 번째 누름을 막는다
   const busyRef = useRef(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const recorderRef = useRef<Recorder | null>(null);
+  const recordStartRef = useRef<number | null>(null);
+  const playbackRef = useRef<Playback | null>(null);
+  const speakerOnRef = useRef(true);
 
   // [뒤로]와 기기 뒤로 버튼: 확인 후 시나리오 선택으로 (세션은 버린다 — 임시, doc-gap 1번)
   const confirmBack = useCallback(() => {
@@ -92,6 +113,95 @@ export default function ChatScreen({
     return () => sub.remove();
   }, [confirmBack]);
 
+  // 직원 말을 목소리로 읽어 준다. 실패해도 글자는 이미 화면에 있으므로 조용히 넘어간다.
+  async function speak(text: string) {
+    if (!voiceApi || !recorderSupported || !speakerOnRef.current) return;
+    try {
+      const audio = await voiceApi.synthesize(text);
+      if (!speakerOnRef.current) return;
+      playbackRef.current?.stop();
+      const playback = playBlob(audio);
+      playbackRef.current = playback;
+      await playback.done;
+      if (playbackRef.current === playback) {
+        playbackRef.current = null;
+        npcEndRef.current = Date.now(); // 목소리가 끝난 시각이 다음 턴의 npc_output_end
+      }
+    } catch {
+      // 소리 없이 글자로만 이어간다
+    }
+  }
+
+  function stopSpeaking() {
+    playbackRef.current?.stop();
+    playbackRef.current = null;
+  }
+
+  function toggleSpeaker() {
+    const next = !speakerOnRef.current;
+    speakerOnRef.current = next;
+    setSpeakerOn(next);
+    if (!next) stopSpeaking();
+  }
+
+  useEffect(() => {
+    void speak(firstNpcText); // 화면에 들어온 직후 첫 말
+    return () => {
+      recorderRef.current?.cancel();
+      stopSpeaking();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function startRecording() {
+    if (!voiceEnabled || blocked || recording || transcribing) return;
+    setNotice(null);
+    stopSpeaking(); // 직원 목소리와 내 목소리가 섞이지 않게
+    const recorder = createRecorder();
+    try {
+      await recorder.start();
+    } catch {
+      setNotice(MIC_DENIED_TEXT);
+      return;
+    }
+    recorderRef.current = recorder;
+    recordStartRef.current = Date.now();
+    setRecording(true);
+  }
+
+  async function stopRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || !voiceApi) return;
+    recorderRef.current = null;
+    setRecording(false);
+    setTranscribing(true);
+    const recordStart = recordStartRef.current;
+    try {
+      const wav = await recorder.stop();
+      const heard = await voiceApi.transcribe(wav, {
+        session_id: sid,
+        npc_output_end: npcEndRef.current ?? undefined,
+        record_start: recordStart ?? undefined,
+      });
+      if (heard.action === 'retry') {
+        setNotice(RETRY_VOICE_TEXT); // 보내지 않는다
+        return;
+      }
+      inputStartRef.current = recordStart; // 말하기 시작한 시각이 user_input_start
+      send(heard.text); // 빈 글자는 기존 "잘 모르겠어요" 길로 간다
+    } catch (e) {
+      console.warn('[voice] 음성 처리 실패', e); // 개발 중 원인 확인용 (화면에는 보이지 않는다)
+      setNotice(VOICE_ERROR_TEXT);
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  function handleMicPress() {
+    if (recording) void stopRecording();
+    else void startRecording();
+  }
+
   // 새 세션으로 처음부터 다시 시작한다 (session_not_found 때)
   async function restart() {
     if (busyRef.current) return;
@@ -102,6 +212,7 @@ export default function ChatScreen({
       const started = await api.createSession({ scenario_id: scenarioId, hint_choice: hintChoice });
       setSid(started.session_id);
       setMessages([newMessage('npc', started.npc_text)]);
+      void speak(started.npc_text);
       setHint(started.hint);
       setFinished(false);
       pendingRef.current = null;
@@ -126,7 +237,8 @@ export default function ChatScreen({
       const res = await api.sendTurn(sid, payload);
       pendingRef.current = null;
       setMessages((prev) => [...prev, newMessage('npc', res.npc_text)]);
-      npcEndRef.current = Date.now(); // 다음 턴의 npc_output_end
+      npcEndRef.current = Date.now(); // 다음 턴의 npc_output_end (목소리가 나오면 끝난 시각으로 다시 갱신)
+      void speak(res.npc_text);
       inputStartRef.current = null; // 턴마다 새로 잰다
       setHint(res.hint);
       if (res.hint !== null) setHintPulse((n) => n + 1);
@@ -146,6 +258,7 @@ export default function ChatScreen({
 
   function send(text: string) {
     if (busyRef.current || sending || finished || error) return;
+    setNotice(null);
     // 임시: 빈 입력으로 [보내기]를 눌러도 말풍선은 "잘 모르겠어요"로 보여준다 (문서에 없는 동작)
     const shown = text.trim() === '' ? DONT_KNOW_TEXT : text;
     setMessages((prev) => [...prev, newMessage('me', shown)]);
@@ -166,7 +279,7 @@ export default function ChatScreen({
     else void restart();
   }
 
-  const blocked = sending || error;
+  const blocked = sending || error || recording || transcribing;
 
   return (
     <KeyboardAvoidingView
@@ -183,7 +296,18 @@ export default function ChatScreen({
           <AppText style={styles.backText}>‹</AppText>
         </Pressable>
         <AppText style={styles.headerTitle}>연습</AppText>
-        <View style={styles.backButton} />
+        {voiceEnabled ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={speakerOn ? '소리 끄기' : '소리 켜기'}
+            onPress={toggleSpeaker}
+            style={styles.backButton}
+          >
+            <AppText style={styles.speakerText}>{speakerOn ? '🔊' : '🔇'}</AppText>
+          </Pressable>
+        ) : (
+          <View style={styles.backButton} />
+        )}
       </View>
       <View style={styles.situationRow}>
         <View style={styles.situationChip}>
@@ -219,6 +343,11 @@ export default function ChatScreen({
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
+          {(recording || transcribing || notice !== null) && (
+            <AppText style={styles.voiceStatus}>
+              {recording ? '듣고 있어요… 다 말했으면 ■를 눌러요' : transcribing ? '글자로 바꾸는 중…' : notice}
+            </AppText>
+          )}
           <View style={styles.inputRow}>
             <TextInput
               style={[styles.input, fontsReady && { fontFamily: fontFamilyFor('400') }]}
@@ -228,6 +357,13 @@ export default function ChatScreen({
               placeholderTextColor={colors.textMuted}
               editable={!blocked}
             />
+            {voiceEnabled && (
+              <MicButton
+                recording={recording}
+                disabled={sending || error || transcribing}
+                onPress={handleMicPress}
+              />
+            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="보내기"
@@ -264,6 +400,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   backButton: { width: 52, minHeight: 52, justifyContent: 'center' },
+  speakerText: { fontSize: 26, textAlign: 'right' },
   backText: { fontSize: 36, fontWeight: '700', color: colors.primary },
   headerTitle: {
     flex: 1,
@@ -300,6 +437,12 @@ const styles = StyleSheet.create({
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
   errorBox: { gap: spacing.sm, marginBottom: spacing.sm },
   errorText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
+  voiceStatus: {
+    fontSize: fontSize.small,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginBottom: spacing.sm,
+  },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   input: {
     flex: 1,
