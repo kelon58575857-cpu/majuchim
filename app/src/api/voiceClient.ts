@@ -1,0 +1,77 @@
+// 음성 API 클라이언트 — 녹음을 글자로(/voice/transcribe), 글자를 목소리로(/voice/synthesize).
+// 서버가 오디오를 저장하지 않는다는 점은 서버 문서(docs/voice/handoff.md)를 따른다.
+// 연결 실패나 서버 오류는 VoiceError로 던지고, 화면은 비난 없는 안내 문구로만 처리한다.
+
+import type { HeardUtterance, TranscribeQuery, VoiceErrorDetail } from './voiceTypes';
+
+export class VoiceError extends Error {
+  status: number;
+  detail: VoiceErrorDetail | 'network';
+
+  constructor(status: number, detail: VoiceErrorDetail | 'network') {
+    super(detail);
+    this.name = 'VoiceError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export interface VoiceApi {
+  // 16kHz 모노 16비트 WAV를 보낸다. 다른 형식은 글자는 나와도 측정값이 비고 침묵 판정이 안 된다 (서버 문서 3장).
+  transcribe(wav: Blob, query: TranscribeQuery): Promise<HeardUtterance>;
+  // 글자 1~200자 → 음성 파일
+  synthesize(text: string): Promise<Blob>;
+}
+
+const TIMEOUT_MS = 30000; // 인식·합성은 몇 초 걸릴 수 있다
+
+export function createVoiceClient(baseUrl: string): VoiceApi {
+  const base = baseUrl.replace(/\/+$/, '');
+
+  async function call(path: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(base + path, { ...init, signal: controller.signal });
+    } catch {
+      throw new VoiceError(0, 'network');
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      let detail: unknown = null;
+      try {
+        detail = ((await res.json()) as { detail?: unknown }).detail;
+      } catch {
+        /* 본문 없음 */
+      }
+      throw new VoiceError(res.status, (typeof detail === 'string' ? detail : 'network') as VoiceErrorDetail);
+    }
+    return res;
+  }
+
+  return {
+    async transcribe(wav, query) {
+      const q = new URLSearchParams();
+      if (query.session_id) q.set('session_id', query.session_id);
+      if (query.npc_output_end !== undefined) q.set('npc_output_end', String(query.npc_output_end));
+      if (query.record_start !== undefined) q.set('record_start', String(query.record_start));
+      const qs = q.toString();
+      const res = await call('/voice/transcribe' + (qs ? `?${qs}` : ''), {
+        method: 'POST',
+        headers: { 'content-type': 'audio/wav' },
+        body: wav,
+      });
+      return (await res.json()) as HeardUtterance;
+    },
+    async synthesize(text) {
+      const res = await call('/voice/synthesize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: text.slice(0, 200), speed: 1.0 }),
+      });
+      return await res.blob();
+    },
+  };
+}
