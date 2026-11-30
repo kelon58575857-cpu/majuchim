@@ -1,4 +1,8 @@
-"""안전장치 — AI 대사 검사 6종 (plan.md 4-5). 하나라도 걸리면 미리 쓴 대사를 쓴다."""
+"""안전장치 — AI 대사 검사 (plan.md 4-5). 하나라도 걸리면 미리 쓴 대사를 쓴다.
+
+형식 · 길이 · 문장 수 · 질문 수 · 금칙어 · 시간 · 질문 모양(양자택일)을 여기서 본다.
+'다른 표현인데 앞에서 한 말과 같은가'는 앞에서 한 말을 아는 생성기(generator.py)가 본다.
+"""
 
 import json
 import pathlib
@@ -23,16 +27,25 @@ def load_guardrail(path: str = "config/guardrail.yaml") -> GuardrailConfig:
     return GuardrailConfig(**data)
 
 
-_CHOICE = re.compile(r"요\s*[,，].+[?？]\s*$")
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?？。])\s+")
+_BOTH_OPTIONS = re.compile(r"까요\s*[,，].+까요\s*[?？]$")
 
 
 def is_choice_question(text: str) -> bool:
-    """둘 중 하나를 고르는 질문 모양인가: '~할까요, ~할까요?' 또는 '아니면' (ADR-004).
+    """둘 중 하나를 고르는 질문 모양인가 (ADR-004, 4-3 규칙 8).
 
-    바꿔 말하다가 예/아니요 질문("~할까요?")이 되면, 뜻을 모르고 하는 "네"가 다시 대답이 된다.
+    마지막 의문문에 두 갈래가 '~까요, ~까요?'로 함께 있거나 '아니면'이 있어야 한다.
+    바꿔 말하다가 예/아니요 질문("잠시만요, ~드릴까요?")이 되면, 뜻을 모르고 하는 "네"가 다시 대답이 된다.
     """
-    t = text.strip()
-    return "아니면" in t or bool(_CHOICE.search(t))
+    questions = [
+        s.strip()
+        for s in _SENTENCE_SPLIT.split(text.strip())
+        if s.strip().endswith(("?", "？"))
+    ]
+    if not questions:
+        return False
+    last = questions[-1]
+    return "아니면" in last or bool(_BOTH_OPTIONS.search(last))
 
 
 def _count_sentences(text: str) -> int:

@@ -38,6 +38,11 @@ def _flat(text: str) -> str:
     return _SPACE_AND_PUNCT.sub("", text)
 
 
+def _is_question(text: str) -> bool:
+    """물음표로 끝나는가 (글자 입력의 끝 억양). 음성 단계에서는 억양 신호로 대신한다 (ADR-004 8장)."""
+    return text.rstrip().endswith(("?", "？"))
+
+
 def _is_function_word(tag: str) -> bool:
     """조사(J..), 어미(E..), 이다(VCP)는 의미 있는 말을 세지 않고 건너뛴다."""
     return tag.startswith(("J", "E")) or tag == "VCP"
@@ -59,7 +64,12 @@ class RuleScorer:
         )  # 형태소 분석기 모델을 미리 불러와 첫 턴이 느려지지 않게 한다 (응답 시간)
 
     def score(
-        self, required_slots: list[str], slots: dict[str, list[str]], user_text: str
+        self,
+        required_slots: list[str],
+        slots: dict[str, list[str]],
+        user_text: str,
+        *,
+        form: str = "open",
     ) -> ScoreResult:
         tokens = _tokens(user_text.strip()) if user_text.strip() else ()
         filled = [
@@ -68,9 +78,18 @@ class RuleScorer:
             if any(self._matches(tokens, expr) for expr in slots.get(name, []))
         ]
         passed = bool(tokens) and len(filled) == len(required_slots)
-        clarify = not passed and self._asks_back(user_text, tokens)
+        asks_back = self._asks_back(user_text, tokens)
+        if passed and form == "choice" and (asks_back or _is_question(user_text)):
+            # 양자택일 질문은 직원이 두 갈래 낱말(표시 · 가려)을 먼저 말해 준다. 그 낱말을 되묻는 말
+            # ("표시요?" · "표시가 뭐예요?")은 정답 표현이 들어 있어도 대답이 아니라 되묻기다 (규칙 6)
+            return ScoreResult(
+                passed=False, filled_slots=filled, uncertain=False, clarify=True
+            )
         return ScoreResult(
-            passed=passed, filled_slots=filled, uncertain=False, clarify=clarify
+            passed=passed,
+            filled_slots=filled,
+            uncertain=False,
+            clarify=not passed and asks_back,
         )
 
     def _asks_back(self, user_text: str, tokens: tuple[tuple[str, str], ...]) -> bool:

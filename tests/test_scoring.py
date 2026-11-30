@@ -176,6 +176,37 @@ def test_other_failures_are_not_asking_back(text):
     assert (r.passed, r.clarify) == (False, False)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "표시요?",
+        "표시가 뭐예요?",
+        "네? 표시요?",
+        "빼요?",
+        "포함이요?",
+        "세대원 주민번호 뒷자리도 표시해 드릴까요, 가려 드릴까요?",  # 질문 따라 읽기
+    ],
+)
+def test_echoing_either_or_options_is_asking_back(text):
+    # 양자택일 질문에서는 질문 낱말을 되묻는 말이 정답 표현에 걸려도 통과가 아니라 되묻기 (규칙 6)
+    r = scorer.score(["표시여부"], SLOTS, text, form="choice")
+    assert (r.passed, r.clarify, r.filled_slots) == (False, True, ["표시여부"])
+    # 열린 질문이었다면 통과 (질문 모양에 따라서만 달라진다)
+    assert scorer.score(["표시여부"], SLOTS, text).passed
+
+
+@pytest.mark.parametrize("text", ["안 나오게 해 주세요", "가려 주세요", "빼 주세요"])
+def test_either_or_answers_still_pass(text):
+    r = scorer.score(["표시여부"], SLOTS, text, form="choice")
+    assert (r.passed, r.clarify) == (True, False)
+
+
+def test_open_question_answer_with_question_mark_still_passes():
+    # 열린 질문은 직원이 정답 낱말을 먼저 말해 주지 않으므로 "등본이요?"도 대답이다
+    r = scorer.score(["서류종류"], SLOTS, "등본이요?")
+    assert (r.passed, r.clarify) == (True, False)
+
+
 def test_a_right_answer_wins_over_asking_back():
     # 정답 정보를 말했으면 되묻는 말이 섞여 있어도 통과 (되묻기는 통과하지 못했을 때만)
     r = scorer.score(["서류종류"], SLOTS, "잘 모르겠는데 등본이요")

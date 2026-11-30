@@ -1,6 +1,7 @@
 import pathlib
 import re
 
+from conftest import TEST_SEED as SEED
 from sqlmodel import Session, select
 
 from engine.contract import ClientTimestamps
@@ -18,7 +19,7 @@ COLUMNS = [
     "node_id", "curveball_intent", "user_text", "npc_text", "used_fallback", "passed",
     "filled_slots", "scorer_used", "hint_level", "retry_count", "client_npc_output_end",
     "client_user_input_start", "prompt_version", "model_name", "latency_ms",
-    "outcome", "clarified", "npc_style", "retry_step", "question_key",
+    "outcome", "clarified", "prior_tries", "npc_style", "retry_step", "question_key",
     "session_seed", "session_mode", "created_at",
 ]  # fmt: skip
 
@@ -38,7 +39,7 @@ def test_table_columns_match_the_agreed_structure():
 
 def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
     eng = engine_with_db(db_engine)
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     assert rows(db_engine) == []  # start는 기록을 남기지 않는다
     for text in INPUTS:
         eng.turn(s.session_id, text)
@@ -86,9 +87,28 @@ def test_every_turn_is_recorded_with_graded_node_and_curveball(db_engine):
     }
 
 
+def test_prior_tries_tells_a_first_try_pass_from_a_pass_after_re_asks(db_engine):
+    # 통과 줄 하나만 보고 '한 번에 통과'인지 가린다 (4-6, ADR-004 6장)
+    eng = engine_with_db(db_engine)
+    s = eng.start(SID, seed=SEED, hint_choice=0)
+    for t in ["음", "음", "음", "등본이요", "여기요"]:
+        eng.turn(s.session_id, t)
+    got = rows(db_engine)
+    assert [(r.question_key, r.outcome, r.prior_tries) for r in got] == [
+        ("greeting", "fail", 0),
+        ("greeting", "fail", 1),
+        ("greeting", "fail", 2),
+        ("greeting", "pass", 3),  # 직원이 세 번 다시 묻고 쉬운 말로 푼 뒤 통과
+        ("id_check", "pass", 0),  # 한 번에 통과 (힌트 없음 → 혼자 통과)
+    ]
+    assert (
+        got[3].retry_count == 0
+    )  # retry_count는 통과하면 0이라 이것만으로는 못 가린다
+
+
 def test_failed_turn_records_retry_and_hint_level(db_engine):
     eng = engine_with_db(db_engine)
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     eng.turn(s.session_id, "음")
     eng.turn(s.session_id, "   ")
     eng.turn(s.session_id, "등본이요")
@@ -131,7 +151,7 @@ class ExplodingRecorder:
 
 def test_conversation_continues_when_recording_fails():
     eng = Orchestrator(load_scenarios("scenarios"), recorder=ExplodingRecorder())
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     results = [eng.turn(s.session_id, t) for t in INPUTS]
     assert results[-1].finished
 
@@ -142,7 +162,7 @@ def test_sql_recorder_swallows_db_errors():
 
     broken = create_engine("sqlite://")
     eng = engine_with_db(broken)
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     assert eng.turn(s.session_id, "등본").passed
 
 
@@ -154,7 +174,7 @@ def test_file_db_is_created_from_url(tmp_path):
     url = f"sqlite:///{tmp_path / 'dev.db'}"
     db = make_engine(url)
     eng = engine_with_db(db)
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     eng.turn(s.session_id, "등본")
     assert (tmp_path / "dev.db").exists() and len(rows(db)) == 1
 

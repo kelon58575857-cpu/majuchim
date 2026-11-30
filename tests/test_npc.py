@@ -2,6 +2,8 @@ import json
 import pathlib
 import time
 
+from conftest import TEST_SEED as SEED
+
 from engine.npc.generator import NpcGenerator
 from engine.npc.guardrail import check_npc_output, is_choice_question, load_guardrail
 from engine.orchestrator import Orchestrator
@@ -65,6 +67,16 @@ def test_choice_question_must_keep_both_options():
         "넣을까요 아니면 뺄까요?"
     )
     assert not is_choice_question("넣을까요?")
+    # 앞에 '~요,'만 붙은 예/아니요 질문, 질문이 아닌 '아니면' 문장은 양자택일이 아니다
+    for not_choice in [
+        "잠시만요, 뒷자리 나오게 해 드릴까요?",
+        "알겠어요, 뒷자리 나오게 해 드릴까요?",
+        "그럼요, 이름도 넣어 드릴까요?",
+        "아니면 나중에 말씀해 주세요.",
+    ]:
+        assert not is_choice_question(not_choice), not_choice
+    # 설명 문장 뒤의 마지막 의문문만 본다
+    assert is_choice_question("뒷자리는 뒤 7자리예요. 보이게 할까요, 안 보이게 할까요?")
 
 
 def test_valid_llm_line_is_used():
@@ -140,7 +152,7 @@ def test_orchestrator_uses_ai_line_and_flow_is_unchanged():
     inputs = ["등본", "여기요", "한 통", "회사요", "음", "음", "안 나오게 해 주세요"]
     runs = []
     for eng in (plain, ai):
-        s = eng.start(SID)
+        s = eng.start(SID, seed=SEED)  # 돌발질문 '낼 곳 → 뒷자리', 다른 표현은 첫 번째
         runs.append([eng.turn(s.session_id, t) for t in inputs])
     for a, b in zip(*runs, strict=True):  # 진행은 AI와 무관 (P3)
         assert (a.node_id, a.outcome, a.retry_step) == (
@@ -162,7 +174,7 @@ def test_rephrase_asks_ai_for_a_different_wording():
     scenarios = load_scenarios("scenarios")
     client = FakeLLM(ok("어떤 일 보러 오셨어요?"))
     eng = Orchestrator(scenarios, npc_generator=gen(client))
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)
     eng.turn(s.session_id, "음")  # 1번째 실패: 같은 말 다시 (AI를 부르지 않는다)
     assert len(client.prompts) == 1
     r = eng.turn(s.session_id, "음")  # 2번째 실패: 다른 표현

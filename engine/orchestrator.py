@@ -62,6 +62,8 @@ STEP_EASY = 3  # 쉬운 말 (창구 용어 + 쉬운 풀이)
 
 # seed를 주지 않으면 이 범위에서 새로 뽑는다 (기록 · 콘솔에서 읽기 쉽게)
 SEED_RANGE = 1_000_000
+# 받을 수 있는 seed 상한 — API(4-2)와 같다. 기록 칸(session_seed)이 Postgres integer라 넘치지 않게
+SEED_MAX = 2_147_483_647
 MODES = ("practice", "evaluation")
 # 임시 (12장 Q14): 평가 회기에서 고른 단계가 없을 때의 힌트 단계
 EVALUATION_HINT = HINT_NONE
@@ -71,6 +73,11 @@ def _rank(seed: int, *names: str) -> int:
     """seed와 이름으로 정하는 순서값. 파이썬 버전 · 컴퓨터가 달라도 같다 (재현성)."""
     text = ":".join([str(seed), *names])
     return int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
+
+
+def _is_int(value: object) -> bool:
+    """정수인가 (True · False와 2.0 같은 실수는 정수로 보지 않는다)."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def plan_curveballs(
@@ -182,12 +189,14 @@ class Orchestrator:
         seed: int | None = None,
         mode: SessionMode = "practice",
     ) -> StartResult:
-        if hint_choice is not None and hint_choice not in HINT_STAGES:
-            raise ValueError(f"hint_choice는 0~3이어야 한다: {hint_choice}")
+        if hint_choice is not None and not (
+            _is_int(hint_choice) and hint_choice in HINT_STAGES
+        ):
+            raise ValueError(f"hint_choice는 정수 0~3이어야 한다: {hint_choice!r}")
         if mode not in MODES:
-            raise ValueError(f"mode는 practice 또는 evaluation이어야 한다: {mode}")
-        if seed is not None and seed < 0:
-            raise ValueError(f"seed는 0 이상이어야 한다: {seed}")
+            raise ValueError(f"mode는 practice 또는 evaluation이어야 한다: {mode!r}")
+        if seed is not None and not (_is_int(seed) and 0 <= seed <= SEED_MAX):
+            raise ValueError(f"seed는 정수 0~{SEED_MAX}이어야 한다: {seed!r}")
         scenario = self._scenarios.get(scenario_id)
         if scenario is None:
             raise ScenarioNotFound(scenario_id)
@@ -232,8 +241,14 @@ class Orchestrator:
         question = self._question(session)
         graded_node_id = session.node_id  # 기록의 node_id는 채점한 장면
         curveball_intent = question.intent if session.phase == "curveball" else None
+        prior_tries = (
+            session.tries
+        )  # 이번 턴 전에 이 질문에서 통과하지 못한 턴 수 (기록용)
         result = self._scorer.score(
-            question.required_slots, session.scenario.slots, user_text
+            question.required_slots,
+            session.scenario.slots,
+            user_text,
+            form=question.form,
         )
         blank = not user_text.strip()
         passed = not blank and result.passed
@@ -307,6 +322,7 @@ class Orchestrator:
                 latency_ms=int((time.monotonic() - started) * 1000),
                 outcome=outcome,
                 clarified=clarified,
+                prior_tries=prior_tries,
                 npc_style=style,
                 retry_step=step,
                 question_key=question.key,

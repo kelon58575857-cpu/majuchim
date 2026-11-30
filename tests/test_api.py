@@ -1,3 +1,4 @@
+from conftest import TEST_SEED as SEED
 from fastapi.testclient import TestClient
 
 from api.main import app
@@ -21,7 +22,8 @@ def test_session_errors():
     r = client.post("/sessions/nope/turns", json={"user_text": "x"})
     assert (r.status_code, r.json()) == (404, {"detail": "session_not_found"})
     assert client.post("/sessions", json={"scenario_id": SID}).status_code == 200
-    sid = client.post("/sessions", json={"scenario_id": SID}).json()["session_id"]
+    body = {"scenario_id": SID, "seed": SEED}
+    sid = client.post("/sessions", json=body).json()["session_id"]
     assert client.post(f"/sessions/{sid}/turns", json={}).status_code == 422
     for t in INPUTS:
         client.post(f"/sessions/{sid}/turns", json={"user_text": t})
@@ -40,9 +42,10 @@ def test_client_ts_optional_and_accepted():
 
 def test_direct_path_equals_api_path():
     eng = build_engine()
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)  # 같은 seed로 시작해야 같은 돌발질문이 나온다
     direct = [eng.turn(s.session_id, t).node_id for t in INPUTS]
-    sid = client.post("/sessions", json={"scenario_id": SID}).json()["session_id"]
+    body = {"scenario_id": SID, "seed": SEED}
+    sid = client.post("/sessions", json=body).json()["session_id"]
     via_api = [
         client.post(f"/sessions/{sid}/turns", json={"user_text": t}).json()["node_id"]
         for t in INPUTS

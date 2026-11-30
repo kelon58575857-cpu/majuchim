@@ -1,4 +1,5 @@
 import pytest
+from conftest import TEST_SEED as SEED
 
 import cli
 from engine import build_engine
@@ -21,7 +22,9 @@ def scripted(lines):
 
 def play(lines, scenario_id=SID):
     out: list[str] = []
-    results = cli.run_session(build_engine(), scenario_id, scripted(lines), out.append)
+    results = cli.run_session(
+        build_engine(), scenario_id, scripted(lines), out.append, seed=SEED
+    )
     return results, "\n".join(out)
 
 
@@ -72,10 +75,11 @@ def test_seed_and_evaluation_options():
     assert "평가회기" in out[2] and "힌트단계=0" in out[2]
 
 
-def test_negative_seed_is_rejected(capsys):
+@pytest.mark.parametrize("seed", ["-1", "2147483648"])
+def test_seed_out_of_range_is_rejected(capsys, seed):
     with pytest.raises(SystemExit) as exc:
-        cli.main([SID, "--seed", "-1", "--no-db"])
-    assert exc.value.code == 2 and "0 이상" in capsys.readouterr().err
+        cli.main([SID, "--seed", seed, "--no-db"])
+    assert exc.value.code == 2 and "0~2147483647" in capsys.readouterr().err
 
 
 def test_quit_and_eof_end_without_error():
@@ -88,7 +92,7 @@ def test_quit_and_eof_end_without_error():
 def test_console_path_gives_same_scene_order_as_direct_engine():
     """동일성 테스트의 콘솔 쪽 절반: 콘솔 진행 = 엔진 직접 호출 (API 쪽은 api 브랜치)."""
     eng = build_engine()
-    s = eng.start(SID)
+    s = eng.start(SID, seed=SEED)  # play()와 같은 seed
     direct = [eng.turn(s.session_id, t).node_id for t in INPUTS]
     results, _ = play(INPUTS)
     assert [r.node_id for r in results] == direct

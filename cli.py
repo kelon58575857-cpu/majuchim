@@ -25,6 +25,7 @@ from engine.contract import DialogueEngine, ScenarioNotFound, SessionMode, TurnR
 from engine.npc.generator import NpcGenerator
 from engine.npc.guardrail import load_guardrail
 from engine.npc.llm_client import build_llm_client
+from engine.orchestrator import SEED_MAX
 
 HINT_NAMES = {3: "모범 문장", 2: "빈칸 문장", 1: "핵심 단어", 0: "힌트 없음"}
 OUTCOME_NAMES = {"pass": "통과", "clarify": "되묻기", "fail": "실패", "wrap": "정리"}
@@ -109,7 +110,7 @@ def llm_bench(count: int, write: Callable[[str], None] = print) -> int:
         return 2
     cfg = load_guardrail()
     npc = NpcGenerator(client, cfg)
-    intent, fallback = "방문 목적을 묻는다", "어떤 일로 오셨어요?"
+    intent, fallback = "방문 목적을 묻는다", "어떻게 오셨어요?"
     write(
         f"[LLM] 모델={client.model_name} 시간 제한={cfg.timeout_seconds}초 {count}번 호출"
     )
@@ -153,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--seed",
         type=int,
-        help="돌발질문 · 다른 표현을 고르는 seed (0 이상). 생략하면 새로 뽑는다. 같은 seed면 같은 진행",
+        help="돌발질문 · 다른 표현을 고르는 seed (0~2147483647). 생략하면 새로 뽑는다. 같은 seed면 같은 진행",
     )
     parser.add_argument(
         "--evaluation",
@@ -172,8 +173,8 @@ def main(argv: list[str] | None = None) -> int:
         help="실제 LLM으로 대사 N번 만들어 측정하고 끝낸다",
     )
     args = parser.parse_args(argv)
-    if args.seed is not None and args.seed < 0:
-        parser.error("--seed는 0 이상이어야 한다")
+    if args.seed is not None and not 0 <= args.seed <= SEED_MAX:
+        parser.error(f"--seed는 0~{SEED_MAX}이어야 한다")
 
     if args.no_db:
         os.environ["DATABASE_URL"] = "sqlite://"
