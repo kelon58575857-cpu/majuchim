@@ -76,6 +76,12 @@
   </section>
 
   <section>
+    <h2>⑥ 한 턴 지연 (연구자용 — 단계별 시간)</h2>
+    <table id="latency"><tr><td>아직 한 턴이 끝나지 않았습니다</td><td></td></tr></table>
+    <div class="small" style="margin-top:6px">plan.md 2장의 음성 단계 목표는 1.5초입니다. 어디서 어디까지를 한 턴으로 셀지는 아직 정해지지 않아, 아래 합계는 참고용입니다(녹음이 끝난 뒤 직원 목소리가 나오기 직전까지).</div>
+  </section>
+
+  <section>
     <h2>기록</h2>
     <ol id="log"></ol>
   </section>
@@ -85,6 +91,7 @@
 const $ = id => document.getElementById(id);
 let sessionId = null, npcEnd = null, recStart = null, recorder = null, chunks = [];
 let lastNpcText = "", pendingHeard = null, finished = false;
+const lat = { stt: null, turn: null, synth: null };
 
 function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("error", bad); }
 function logLine(text) { const li = document.createElement("li"); li.textContent = text; $("log").appendChild(li); }
@@ -108,6 +115,7 @@ async function playNpc(text) {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ text, speed: 1.0 }),
     });
+    lat.synth = Number(res.headers.get("x-synth-ms")); showLatency();
     const audio = new Audio(URL.createObjectURL(await res.blob()));
     await new Promise((resolve, reject) => {
       audio.onended = resolve; audio.onerror = () => reject(new Error("재생 실패"));
@@ -190,8 +198,19 @@ function row(label, value) {
 }
 const ms = v => v === null || v === undefined ? "—" : `${v} ms`;
 
+function showLatency() {
+  const t = $("latency"); t.replaceChildren();
+  const sum = (lat.stt ?? 0) + (lat.turn ?? 0) + (lat.synth ?? 0);
+  t.append(
+    row("① 글자 변환 (STT)", ms(lat.stt)),
+    row("② 대화 엔진 (LLM 포함)", ms(lat.turn)),
+    row("③ 목소리 합성 (TTS)", ms(lat.synth)),
+    row("합계 (참고, 목표 1500 ms)", lat.turn === null ? "—" : `${sum} ms` + (sum > 1500 ? " (목표 초과)" : "")),
+  );
+}
+
 function showHeard(h) {
-  pendingHeard = h;
+  pendingHeard = h; lat.stt = h.stt_latency_ms; lat.turn = null; lat.synth = null; showLatency();
   $("heard").value = h.text; $("heard").disabled = false;
   const m = h.metrics, t = $("metrics"); t.replaceChildren(); $("flags").replaceChildren();
   if (m) {
@@ -210,6 +229,7 @@ function showHeard(h) {
   } else {
     t.append(row("지표 없음", h.metrics_error || ""));
   }
+  (h.alerts || []).forEach(a => { const s = document.createElement("span"); s.className = "flag"; s.style.background = "var(--bad)"; s.textContent = "위기 신호: " + a; $("flags").appendChild(s); });
   const canSend = h.action === "send";
   $("sendBtn").disabled = !canSend || finished;
   if (h.action === "retry") say($("heardStatus"), "알아듣지 못했습니다 → 사용자에게 '다시 말씀해 주세요'를 안내하고 보내지 않습니다. (" + h.reason + ")", true);
@@ -222,12 +242,14 @@ $("sendBtn").onclick = async () => {
   $("sendBtn").disabled = true;
   if (!sessionId) { logLine(`(대화 없이) 인식: "${text}"`); return; }
   try {
+    const t0 = performance.now();
     const ts = (npcEnd !== null && recStart !== null) ? { npc_output_end: npcEnd, user_input_start: recStart } : null;
     const res = await api(`/sessions/${sessionId}/turns`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ user_text: text, client_ts: ts }),
     });
     const r = await res.json();
+    lat.turn = Math.round(performance.now() - t0); lat.synth = null; showLatency();
     logLine(`나: "${text}" → ${r.passed ? "통과" : "다시"} · 직원: "${r.npc_text}"`);
     $("hintText").textContent = r.hint ? "힌트: " + r.hint : "";
     finished = r.finished;

@@ -29,6 +29,7 @@ def test_api_transcribe_and_synthesize(monkeypatch):
     )
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
     assert int(r.headers["x-duration-ms"]) >= 300 and r.content[:4] == b"RIFF"
+    assert int(r.headers["x-synth-ms"]) >= 0  # 합성 시간 (지연 측정용)
 
 
 def test_api_errors():
