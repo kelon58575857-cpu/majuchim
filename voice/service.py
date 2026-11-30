@@ -21,7 +21,9 @@ from voice.contract import (
 )
 from voice.denoise import DenoisingStt, require_noisereduce
 from voice.fake import FakeStt, FakeTts
+from voice.google_stt import GoogleStt
 from voice.google_tts import GoogleTts
+from voice.gtts_tts import GttsTts
 from voice.metrics import MetricsConfig, SpeechMetrics, measure
 from voice.recorder import VoiceRecorder, make_voice_db
 from voice.safety import SafetyConfig, detect_alerts
@@ -142,12 +144,17 @@ def _fake_texts() -> list[str] | None:
 _STT = {
     "fake": lambda cfg: FakeStt(_fake_texts()),
     "whisper": lambda cfg: WhisperStt(cfg.whisper),
+    "google": lambda cfg: GoogleStt(),
 }
-_TTS = {"fake": lambda cfg: FakeTts(), "google": lambda cfg: GoogleTts()}
+_TTS = {
+    "fake": lambda cfg: FakeTts(),
+    "google": lambda cfg: GoogleTts(),
+    "gtts": lambda cfg: GttsTts(),
+}
 
 
 def build_voice_engine(config_path: str = "config/voice.yaml") -> VoiceEngine:
-    """VOICE_STT_PROVIDER(fake|whisper) · VOICE_TTS_PROVIDER(fake|google)로 제공사를 고른다. 기본 fake.
+    """VOICE_STT_PROVIDER(fake|whisper|google) · VOICE_TTS_PROVIDER(fake|google|gtts)로 제공사를 고른다. 기본 fake.
     VOICE_DENOISE=nr이면 STT 앞에 잡음제거를 끼운다(지표는 원본으로 측정)."""
     stt_name = os.environ.get("VOICE_STT_PROVIDER", "fake")
     tts_name = os.environ.get("VOICE_TTS_PROVIDER", "fake")
