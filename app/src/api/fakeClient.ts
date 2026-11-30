@@ -9,6 +9,7 @@
 // 흉내 내는 동작 (ADR-004)
 //   - 힌트 단계: 첫 연습은 모범 문장(3), hint_choice가 오면 그 단계로 회기 내내 고정
 //   - 되묻기: 빈 말 · "네?" · "뭐라고요?" 같은 말 → 실패로 세지 않고 쉬운 말
+//     양자택일 질문에서는 질문 낱말을 되묻는 말("표시요?")도 되묻기 (정답 표현이 들어 있어도)
 //   - 실패: 같은 말 다시 → 다른 표현 → 쉬운 말, 통과 못 한 턴이 4번이면 직원이 정리하고 다음으로
 //   - 돌발질문: 연습용 3개 중 2개를 seed로 골라 파일 순서대로. 평가용은 mode=evaluation에서만
 //
@@ -57,6 +58,7 @@ interface FakeQuestion {
   easyText: string; // 쉬운 말
   wrapText: string; // 정리하고 넘어가는 말
   probe?: boolean; // 평가용 질문
+  form?: 'choice'; // 둘 중 하나를 고르는 질문 (없으면 자기 말로 답하는 질문)
 }
 
 interface FakeNode extends FakeQuestion {
@@ -138,6 +140,7 @@ const FAKE_NODES: Record<string, FakeNode> = {
       },
       {
         id: 'rrn_back',
+        form: 'choice',
         slots: [SHOW_OR_HIDE],
         hints: {
           model: "주민번호 뒤 7자리를 보이게 할지 묻는 말이에요. '안 나오게 해 주세요'라고 해 보세요",
@@ -151,6 +154,7 @@ const FAKE_NODES: Record<string, FakeNode> = {
       },
       {
         id: 'others_names',
+        form: 'choice',
         slots: [SHOW_OR_HIDE],
         hints: {
           model: "같이 사는 가족 이름도 보이게 할지 묻는 말이에요. '이름은 빼 주세요'라고 해 보세요",
@@ -165,6 +169,7 @@ const FAKE_NODES: Record<string, FakeNode> = {
       {
         id: 'rrn_back_family',
         probe: true,
+        form: 'choice',
         slots: [SHOW_OR_HIDE],
         hints: {
           model: "같이 사는 가족의 주민번호 뒤 7자리를 보이게 할지 묻는 말이에요. '가려 주세요'라고 해 보세요",
@@ -373,8 +378,12 @@ async function sendTurn(sessionId: string, req: TurnRequest): Promise<TurnResult
   if (session.finished) throw new ApiError(409, 'session_finished');
 
   const question = currentQuestion(session);
-  const passed = isPassed(question, req.user_text);
-  const askedBack = !passed && asksBack(req.user_text);
+  // 양자택일 질문은 직원이 두 갈래 낱말을 먼저 말해 준다. 그 낱말을 되묻는 말은 대답이 아니다 (4-4 규칙 6)
+  const echoesOptions =
+    question.form === 'choice' &&
+    (asksBack(req.user_text) || /[?？]\s*$/.test(req.user_text));
+  const passed = isPassed(question, req.user_text) && !echoesOptions;
+  const askedBack = !passed && (echoesOptions || asksBack(req.user_text));
   let outcome: Outcome;
   let style: NpcStyle = 'counter';
   let step = 0;
