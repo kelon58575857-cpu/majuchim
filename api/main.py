@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StrictInt
 
+from api.voice import router as voice_router
 from engine import build_engine
 from engine.contract import (
     ClientTimestamps,
@@ -17,6 +18,7 @@ from engine.contract import (
 )
 
 app = FastAPI(title="마주침")
+app.include_router(voice_router)
 engine = build_engine()  # 서버는 워커 1개로 실행한다 (세션이 메모리에 있음, 4-1)
 
 
