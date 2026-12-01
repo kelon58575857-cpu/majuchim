@@ -45,3 +45,13 @@ def test_api_errors():
     assert client.post("/voice/synthesize", json=long).json() == {
         "detail": "text_too_long"
     }
+
+
+def test_lab_page_is_dev_only(monkeypatch):
+    monkeypatch.delenv("VOICE_LAB", raising=False)
+    assert client.get("/voice/lab").status_code == 404
+    monkeypatch.setenv("VOICE_LAB", "1")
+    r = client.get("/voice/lab")
+    assert r.status_code == 200 and "음성 엔진 시험 화면" in r.text
+    assert "/voice/transcribe" in r.text and "/voice/synthesize" in r.text
+    assert "innerHTML" not in r.text  # 서버가 준 글자를 HTML로 넣지 않는다
