@@ -17,6 +17,11 @@ voice = [
     "av>=15,<17",  # av 19에서는 faster-whisper 1.2.1이 실패한다 (metadata_errors 인자 제거)
 ]
 
+audio = [
+    "numpy>=2",
+    "noisereduce>=3.0",  # 선택: STT 앞 잡음제거(VOICE_DENOISE=nr)와 tools/noise_eval.py
+]
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
