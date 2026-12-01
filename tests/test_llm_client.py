@@ -12,6 +12,7 @@ from engine.npc.generator import NpcGenerator
 from engine.npc.guardrail import load_guardrail
 from engine.npc.llm_client import (
     AnthropicClient,
+    GeminiClient,
     LLMError,
     OpenAIClient,
     build_llm_client,
@@ -51,7 +52,20 @@ class FakeServer:
                     self.end_headers()
                     self.wfile.write(b'{"error": "secret detail"}')
                     return
-                if self.path.endswith("/messages"):
+                if self.path.endswith(":generateContent"):
+                    payload = {
+                        "candidates": [
+                            {
+                                "content": {
+                                    "parts": [
+                                        {"text": "생각", "thought": True},
+                                        {"text": outer.reply_text},
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                elif self.path.endswith("/messages"):
                     payload = {"content": [{"type": "text", "text": outer.reply_text}]}
                 else:
                     payload = {"choices": [{"message": {"content": outer.reply_text}}]}
@@ -100,6 +114,21 @@ def test_openai_request_shape_and_response(server):
     req = server.requests[0]
     assert req["headers"]["authorization"] == f"Bearer {KEY}"
     assert req["body"]["model"] == "m-2"
+
+
+def test_gemini_request_shape_and_response(server):
+    client = GeminiClient(
+        "m-3", KEY, f"{server.base}/v1beta/models/m-3:generateContent"
+    )
+    assert json.loads(client.complete("프롬프트", 2.5))["npc_text"]  # 추론 조각은 뺀다
+    req = server.requests[0]
+    assert req["headers"]["x-goog-api-key"] == KEY
+    assert KEY not in req["path"]  # 주소에 키가 남지 않는다
+    assert req["body"]["contents"] == [{"parts": [{"text": "프롬프트"}]}]
+    assert req["body"]["generationConfig"]["maxOutputTokens"] >= 1024
+    assert req["body"]["generationConfig"]["thinkingConfig"] == {
+        "thinkingLevel": "minimal"
+    }
 
 
 def test_code_fence_is_stripped_but_content_is_not_changed(server):
@@ -159,6 +188,8 @@ def test_build_client_from_env(monkeypatch):
     assert isinstance(build_llm_client(), AnthropicClient)
     monkeypatch.setenv("LLM_PROVIDER", "OpenAI")
     assert isinstance(build_llm_client(), OpenAIClient)
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    assert isinstance(build_llm_client(), GeminiClient)
     monkeypatch.setenv("LLM_PROVIDER", "unknown")
     assert build_llm_client() is None
 
