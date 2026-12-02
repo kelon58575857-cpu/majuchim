@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음성 엔진 시험 화면</title>
+<style>
+  :root { --bg:#fff; --fg:#14213d; --muted:#64748b; --line:#dbe3f0; --panel:#f5f8ff; --accent:#2563eb; --warn:#b45309; --bad:#dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f172a; --fg:#e2e8f0; --muted:#94a3b8; --line:#334155; --panel:#1e293b; --accent:#60a5fa; --warn:#fbbf24; --bad:#f87171; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px 16px 64px; font:15px/1.6 'Apple SD Gothic Neo','Noto Sans KR',sans-serif; background:var(--bg); color:var(--fg); }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:20px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--accent); }
+  button, select, input[type=text] { font:inherit; border-radius:8px; border:1px solid var(--line); padding:8px 14px; background:var(--bg); color:var(--fg); }
+  button { cursor:pointer; background:var(--accent); color:#fff; border:none; margin-right:6px; }
+  button.ghost { background:var(--bg); color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.rec { background:var(--bad); }
+  input[type=text] { width:100%; }
+  .npc { font-size:17px; min-height:28px; }
+  .hint { color:var(--warn); font-size:14px; }
+  .status { color:var(--muted); font-size:13px; min-height:20px; margin-top:6px; }
+  .error { color:var(--bad); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td { padding:4px 6px; border-bottom:1px solid var(--line); }
+  td:first-child { color:var(--muted); width:46%; }
+  .flag { display:inline-block; background:var(--warn); color:#fff; border-radius:999px; padding:0 10px; font-size:12px; margin-right:4px; }
+  ol { margin:0; padding-left:20px; font-size:14px; }
+  .small { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>음성 엔진 시험 화면</h1>
+  <div class="sub">녹음 → 글자 변환 → (확인·수정) → 대화 엔진 → 음성 재생. 발화 속도 · 응답 속도 · 뜸들임을 실제 목소리로 확인합니다. 개발용 화면입니다.</div>
+
+  <section>
+    <h2>① 대화 시작 (선택)</h2>
+    <select id="scenario"></select>
+    <button id="startBtn">대화 시작</button>
+    <button id="freeBtn" class="ghost">대화 없이 음성만 시험</button>
+    <div class="status" id="sessionStatus"></div>
+  </section>
+
+  <section>
+    <h2>② 직원(NPC) 말</h2>
+    <div class="npc" id="npcText">대화를 시작하면 여기에 직원 말이 나옵니다.</div>
+    <div class="hint" id="hintText"></div>
+    <button id="replayBtn" class="ghost" disabled>다시 듣기</button>
+    <span class="small">재생이 끝난 시각이 응답 속도의 기준(npc_output_end)이 됩니다.</span>
+  </section>
+
+  <section>
+    <h2>③ 내가 말하기</h2>
+    <button id="recBtn" disabled>녹음 시작</button>
+    <a id="download" class="small" style="display:none">녹음 파일 저장 (16kHz WAV)</a>
+    <div class="status" id="recStatus"></div>
+  </section>
+
+  <section>
+    <h2>④ 인식 결과 (고쳐서 보낼 수 있습니다)</h2>
+    <input type="text" id="heard" placeholder="녹음하면 인식된 글자가 여기에 표시됩니다" disabled>
+    <div style="margin-top:8px"><button id="sendBtn" disabled>이 글자로 보내기</button></div>
+    <div class="status" id="heardStatus"></div>
+  </section>
+
+  <section>
+    <h2>⑤ 측정값 (연구자용 — 사용자에게 보이지 않는 값)</h2>
+    <table id="metrics"><tr><td>아직 녹음이 없습니다</td><td></td></tr></table>
+    <div id="flags" style="margin-top:8px"></div>
+  </section>
+
+  <section>
+    <h2>기록</h2>
+    <ol id="log"></ol>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let sessionId = null, npcEnd = null, recStart = null, recorder = null, chunks = [];
+let lastNpcText = "", pendingHeard = null, finished = false;
+
+function say(el, text, bad = false) { el.textContent = text; el.classList.toggle("error", bad); }
+function logLine(text) { const li = document.createElement("li"); li.textContent = text; $("log").appendChild(li); }
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.json()).detail; } catch (e) { /* 본문 없음 */ }
+    throw new Error(`${res.status} ${detail || ""}`.trim());
+  }
+  return res;
+}
+
+// 직원 말을 합성해 재생하고, 끝난 시각을 기록한다
+async function playNpc(text) {
+  lastNpcText = text; npcEnd = null;
+  $("npcText").textContent = text; $("replayBtn").disabled = true; $("recBtn").disabled = true;
+  try {
+    const res = await api("/voice/synthesize", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, speed: 1.0 }),
+    });
+    const audio = new Audio(URL.createObjectURL(await res.blob()));
+    await new Promise((resolve, reject) => {
+      audio.onended = resolve; audio.onerror = () => reject(new Error("재생 실패"));
+      audio.play().catch(reject);
+    });
+    npcEnd = Date.now();
+    say($("recStatus"), "재생이 끝났습니다. 준비되면 녹음을 시작하세요.");
+  } catch (e) {
+    say($("recStatus"), "음성 재생 실패: " + e.message + " (글자만 보고 진행할 수 있습니다)", true);
+  }
+  $("replayBtn").disabled = false;
+  $("recBtn").disabled = finished;
+}
+
+function micError(e) {
+  if (e.name === "NotAllowedError") return "마이크 권한이 막혀 있습니다. 브라우저 주소창의 사이트 권한을 허용하세요.";
+  if (e.name === "NotFoundError") return "마이크를 찾지 못했습니다.";
+  if (e.name === "NotReadableError") return "마이크를 열 수 없습니다. 다른 앱이 쓰고 있는지 확인하세요.";
+  return `마이크 오류 (${e.name || "알 수 없음"})`;
+}
+
+$("recBtn").onclick = async () => {
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  try {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("이 브라우저는 녹음을 지원하지 않습니다.");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(stream); chunks = [];
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      $("recBtn").textContent = "녹음 시작"; $("recBtn").classList.remove("rec");
+      await transcribe();
+    };
+    recorder.start(); recStart = Date.now();
+    $("recBtn").textContent = "녹음 종료"; $("recBtn").classList.add("rec");
+    say($("recStatus"), "● 녹음 중 — 말한 뒤 '녹음 종료'를 누르세요.");
+  } catch (e) { say($("recStatus"), e.message.startsWith("이 브라우저") ? e.message : micError(e), true); }
+};
+
+// 녹음 → 16kHz 모노 16비트 WAV (음성 엔진이 지표를 계산하는 형식)
+async function toWav16k(chunks) {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+  await ctx.close();
+  const off = new OfflineAudioContext(1, Math.ceil(buf.duration * 16000), 16000);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  return encodeWav(await off.startRendering());
+}
+function encodeWav(buf) {
+  const n = buf.length, ch = buf.getChannelData(0), v = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, ch[i])) * 0x7fff, true);
+  return new Blob([v], { type: "audio/wav" });
+}
+
+async function transcribe() {
+  say($("recStatus"), "변환 중…");
+  try {
+    const wav = await toWav16k(chunks);
+    const link = $("download"); link.href = URL.createObjectURL(wav);
+    link.download = `rec_${Date.now()}.wav`; link.style.display = "inline";
+    const q = new URLSearchParams();
+    if (sessionId) q.set("session_id", sessionId);
+    if (npcEnd !== null) { q.set("npc_output_end", npcEnd); q.set("record_start", recStart); }
+    const res = await api("/voice/transcribe?" + q, { method: "POST", headers: { "content-type": "audio/wav" }, body: wav });
+    showHeard(await res.json());
+    say($("recStatus"), "변환 완료");
+  } catch (e) { say($("recStatus"), "변환 실패: " + e.message, true); }
+}
+
+function row(label, value) {
+  const tr = document.createElement("tr");
+  const a = document.createElement("td"), b = document.createElement("td");
+  a.textContent = label; b.textContent = value; tr.append(a, b); return tr;
+}
+const ms = v => v === null || v === undefined ? "—" : `${v} ms`;
+
+function showHeard(h) {
+  pendingHeard = h;
+  $("heard").value = h.text; $("heard").disabled = false;
+  const m = h.metrics, t = $("metrics"); t.replaceChildren(); $("flags").replaceChildren();
+  if (m) {
+    t.append(
+      row("응답 속도 (직원 말 끝 → 첫 소리)", m.response_latency_ms === null ? "— (직원 말을 거치지 않음)" : ms(m.response_latency_ms) + (m.response_latency_ms < 0 ? " (끼어들기)" : "")),
+      row("녹음 시작 → 첫 소리", ms(m.leading_silence_ms)),
+      row("말한 구간 길이", ms(m.speech_span_ms)),
+      row("발화 속도 (음절/초, 멈춤 포함)", m.speech_rate ?? "—"),
+      row("조음 속도 (음절/초, 멈춤 제외)", m.articulation_rate ?? "—"),
+      row("멈춤 횟수 (0.5초 이상)", m.pause_count),
+      row("멈춤 합계 / 최장", `${ms(m.total_pause_ms)} / ${ms(m.longest_pause_ms)}`),
+      row("군말 후보", m.filler_count ? `${m.filler_count}회 (${m.fillers.join(", ")})` : "0회"),
+      row("글자 변환 시간", ms(h.stt_latency_ms)),
+    );
+    m.flags.forEach(f => { const s = document.createElement("span"); s.className = "flag"; s.textContent = f; $("flags").appendChild(s); });
+  } else {
+    t.append(row("지표 없음", h.metrics_error || ""));
+  }
+  const canSend = h.action === "send";
+  $("sendBtn").disabled = !canSend || finished;
+  if (h.action === "retry") say($("heardStatus"), "알아듣지 못했습니다 → 사용자에게 '다시 말씀해 주세요'를 안내하고 보내지 않습니다. (" + h.reason + ")", true);
+  else if (h.reason === "silence") say($("heardStatus"), "말이 없었습니다 → 빈 발화로 보냅니다 (실패 + 힌트 규칙, 4-4).");
+  else say($("heardStatus"), h.confidence === null ? "" : `신뢰도 ${h.confidence}`);
+}
+
+$("sendBtn").onclick = async () => {
+  const text = $("heard").value.trim();
+  $("sendBtn").disabled = true;
+  if (!sessionId) { logLine(`(대화 없이) 인식: "${text}"`); return; }
+  try {
+    const ts = (npcEnd !== null && recStart !== null) ? { npc_output_end: npcEnd, user_input_start: recStart } : null;
+    const res = await api(`/sessions/${sessionId}/turns`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ user_text: text, client_ts: ts }),
+    });
+    const r = await res.json();
+    logLine(`나: "${text}" → ${r.passed ? "통과" : "다시"} · 직원: "${r.npc_text}"`);
+    $("hintText").textContent = r.hint ? "힌트: " + r.hint : "";
+    finished = r.finished;
+    if (finished) { say($("sessionStatus"), "대화가 끝났습니다."); $("recBtn").disabled = true; }
+    await playNpc(r.npc_text);
+  } catch (e) { say($("heardStatus"), "대화 엔진 오류: " + e.message, true); }
+};
+
+$("replayBtn").onclick = () => playNpc(lastNpcText);
+
+$("startBtn").onclick = async () => {
+  try {
+    const res = await api("/sessions", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario_id: $("scenario").value }),
+    });
+    const r = await res.json();
+    sessionId = r.session_id; finished = false; $("log").replaceChildren();
+    say($("sessionStatus"), "대화 진행 중 (세션 " + sessionId.slice(0, 8) + "…)");
+    logLine(`직원: "${r.npc_text}"`);
+    await playNpc(r.npc_text);
+  } catch (e) { say($("sessionStatus"), "시작 실패: " + e.message, true); }
+};
+
+$("freeBtn").onclick = () => {
+  sessionId = null; finished = false; npcEnd = null;
+  say($("sessionStatus"), "대화 없이 음성만 시험합니다. 직원 말 없이 녹음하면 응답 속도는 비어 있습니다.");
+  $("recBtn").disabled = false;
+};
+
+(async () => {
+  try {
+    const list = await (await api("/scenarios")).json();
+    list.forEach(s => $("scenario").add(new Option(s.title, s.scenario_id)));
+  } catch (e) { say($("sessionStatus"), "시나리오 목록을 가져오지 못했습니다: " + e.message, true); }
+})();
+</script>
+</body>
+</html>

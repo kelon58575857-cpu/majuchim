@@ -19,10 +19,12 @@ from voice.contract import (
     UnsupportedAudio,
     VoiceConfigError,
 )
+from voice.denoise import DenoisingStt, require_noisereduce
 from voice.fake import FakeStt, FakeTts
 from voice.google_tts import GoogleTts
 from voice.metrics import MetricsConfig, SpeechMetrics, measure
 from voice.recorder import VoiceRecorder, make_voice_db
+from voice.safety import SafetyConfig, detect_alerts
 from voice.whisper import WhisperConfig, WhisperStt
 
 
@@ -44,6 +46,7 @@ class VoiceConfig(BaseModel):
     recognition: RecognitionConfig
     whisper: WhisperConfig
     limits: LimitsConfig
+    safety: SafetyConfig
 
 
 def load_voice_config(path: str = "config/voice.yaml") -> VoiceConfig:
@@ -61,6 +64,8 @@ class HeardUtterance(BaseModel):
     metrics: SpeechMetrics | None
     metrics_error: str | None
     stt_latency_ms: int
+    # 위기 발화 감지 신호(self_harm 등). 감지만 한다 — 대응은 앱·대화 엔진이 정한다. 사용자 화면에 그대로 보이지 않는다
+    alerts: list[str] = []
 
 
 class VoiceEngine:
@@ -117,6 +122,7 @@ class VoiceEngine:
             text=text, confidence=transcript.confidence, action=action,
             reason=reason, metrics=metrics, metrics_error=metrics_error,
             stt_latency_ms=stt_ms,
+            alerts=detect_alerts(text, self._cfg.safety) if text else [],
         )  # fmt: skip
         if self._recorder:
             self._recorder.record(session_id, self._stt.name, heard)
@@ -144,7 +150,8 @@ _TTS = {"fake": lambda cfg: FakeTts(), "google": lambda cfg: GoogleTts()}
 
 
 def build_voice_engine(config_path: str = "config/voice.yaml") -> VoiceEngine:
-    """VOICE_STT_PROVIDER(fake|whisper) · VOICE_TTS_PROVIDER(fake|google)로 제공사를 고른다. 기본 fake."""
+    """VOICE_STT_PROVIDER(fake|whisper) · VOICE_TTS_PROVIDER(fake|google)로 제공사를 고른다. 기본 fake.
+    VOICE_DENOISE=nr이면 STT 앞에 잡음제거를 끼운다(지표는 원본으로 측정)."""
     stt_name = os.environ.get("VOICE_STT_PROVIDER", "fake")
     tts_name = os.environ.get("VOICE_TTS_PROVIDER", "fake")
     if stt_name not in _STT or tts_name not in _TTS:
@@ -154,4 +161,8 @@ def build_voice_engine(config_path: str = "config/voice.yaml") -> VoiceEngine:
     cache_dir = os.environ.get("VOICE_TTS_CACHE_DIR", ".cache/tts")
     if tts_name != "fake" and cache_dir:  # 가짜는 즉시 만들어지므로 저장하지 않는다
         tts = CachedTts(tts, cache_dir)
-    return VoiceEngine(_STT[stt_name](cfg), tts, cfg, VoiceRecorder(make_voice_db()))
+    stt = _STT[stt_name](cfg)
+    if os.environ.get("VOICE_DENOISE") == "nr":  # W10 잡음제거. 기본 꺼짐
+        require_noisereduce()
+        stt = DenoisingStt(stt)
+    return VoiceEngine(stt, tts, cfg, VoiceRecorder(make_voice_db()))
