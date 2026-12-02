@@ -24,7 +24,9 @@ logger = logging.getLogger(__name__)
 
 _ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-_MAX_TOKENS = 200  # 직원 대사는 60자 이하라서 충분하다
+# 답은 60자 이하지만, 추론(thinking)을 하는 모델은 추론에 토큰을 먼저 써서 200이면 답이 비는 경우가 있었다
+# (claude-haiku-5-5, max_tokens로 끊겨 text 블록 없음). 상한일 뿐이라 요금은 실제 사용량만큼 나온다.
+_MAX_TOKENS = 1024
 _POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="llm")
 
 
