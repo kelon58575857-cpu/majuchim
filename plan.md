@@ -672,7 +672,7 @@ slots:                                        # 정답으로 인정할 표현 �
 | 형태소 분석 | kiwipiepy |
 | DB | SQLModel + SQLite (1차) → **12월 1주 Supabase(Postgres) 전환**. 테스트는 항상 SQLite 메모리 DB |
 | DB 드라이버 | psycopg (Supabase 전환 시 추가) |
-| LLM | Claude 또는 GPT — **미정**. `engine/npc/llm_client.py` 한 곳에서만 호출 |
+| LLM | Claude · GPT · Gemini 중 — **미정** (Gemini `gemini-3.6-flash`는 수업 공유 키로 시험함, Q1). `engine/npc/llm_client.py` 한 곳에서만 호출 |
 | 테스트 · 코드 품질 | pytest, ruff |
 | 앱 | React Native + Expo + TypeScript |
 | 화면 시안 | Figma, v0.dev |
@@ -1258,7 +1258,7 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 
 | # | 미결정 사항 | 현재 임시값 | 결정 시점 | 결정자 |
 |---|---|---|---|---|
-| Q1 | LLM 제공사 · 모델 | 없음 (키 없으면 미리 쓴 대사) | 기술 시험 후 (10월 3주) | 예원 · 성욱 |
+| Q1 | LLM 제공사 · 모델 | 없음 (키 없으면 미리 쓴 대사). 후보: Claude(`claude-haiku-5-5`), Gemini(`gemini-3.6-flash`, 수업 공유 키로 시험) | 기술 시험 후 (10월 3주) | 예원 · 성욱 |
 | Q2 | AI 대사를 매 턴 생성 / 장면별 미리 생성 · 검수 / 혼합 | 매 턴 생성 | 설계 검토회 (11월 1주) | 예원 · 성욱 |
 | Q3 | 첫 연습 뒤 추천 힌트 단계 · 고르는 화면 위치 (v1.5에서 바뀜 — 전에는 자동 페이딩 기준) | 빈칸 문장 · 결과 화면 | 12월 중간발표 전 | 성욱 · 가연 |
 | Q4 | "통과" 기준 | 꼭 말해야 할 정보 전부 | 11월 1주 | 성욱 · 예원 |
