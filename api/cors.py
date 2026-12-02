@@ -9,7 +9,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # 브라우저 JS가 읽을 수 있게 열어 줄 응답 헤더. 열지 않으면 웹에서는 읽을 수 없다.
-EXPOSE_HEADERS = ["x-duration-ms", "x-synth-ms"]  # x-synth-ms: 음성 합성 지연 (#31 승인 대기)
+EXPOSE_HEADERS = [
+    "x-duration-ms",
+    "x-synth-ms",
+]  # x-synth-ms: 음성 합성 지연 (#31 승인 대기)
 
 
 def cors_origins() -> list[str]:
