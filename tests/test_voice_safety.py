@@ -43,3 +43,32 @@ def test_alert_reaches_heard_utterance_but_not_flow():
         .alerts
         == []
     )
+
+
+def _saved_alerts(text_):
+    from sqlmodel import Session, select
+
+    from voice.recorder import VoiceEvent, VoiceRecorder, make_voice_db
+
+    db = make_voice_db("sqlite://")
+    h = VoiceEngine(FakeStt([text_]), FakeTts(), CFG).listen(SPEECH, "audio/wav")
+    VoiceRecorder(db).record("s1", "fake", h)
+    with Session(db) as s:
+        return s.exec(select(VoiceEvent)).one().alerts
+
+
+def test_detected_alert_is_saved_with_the_event():
+    assert _saved_alerts("죽고 싶어요") == ["self_harm"]
+    assert _saved_alerts("죽고싶다 그리고 맞고 있어") == ["self_harm", "abuse"]
+
+
+def test_no_alert_saves_empty_list():
+    assert _saved_alerts("안녕하세요") == []
+
+
+def test_alert_save_keeps_no_audio_column():
+    from voice.recorder import VoiceEvent
+
+    cols = {c.name for c in VoiceEvent.__table__.columns}
+    assert not {c for c in cols if "audio" in c or "wav" in c}
+    assert "alerts" in cols

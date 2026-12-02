@@ -44,6 +44,10 @@ class VoiceEvent(SQLModel, table=True):
     syllable_count: int | None = None
     filler_count: int | None = None
     flags: list[str] = Field(sa_column=Column(JSON, nullable=False))
+    # 위기 발화 감지 라벨(self_harm, abuse). 감지·보관만 한다 — 이용자에게 보이지 않고(P6) 활용은 추후 결정
+    alerts: list[str] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False)
+    )
     created_at: dt.datetime = Field(
         default_factory=lambda: dt.datetime.now(dt.UTC),
         sa_column=Column(DateTime(timezone=True), nullable=False),
@@ -130,6 +134,7 @@ class VoiceRecorder:
                 syllable_count=m.syllable_count if m else None,
                 filler_count=m.filler_count if m else None,
                 flags=m.flags if m else [],
+                alerts=list(h.alerts),
             )
             with Session(self._db) as s:
                 s.add(ev)
