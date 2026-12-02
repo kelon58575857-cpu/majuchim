@@ -1,0 +1,27 @@
+# 음성 엔진 설정. 아래 임계값은 모두 임시(데이터로 보정 필요) — 판정 기준이 아니라 측정 보조값이다.
+audio:
+  frame_ms: 20            # 말소리 검출 단위
+  min_rms: 300            # 이보다 작은 소리는 무음으로 본다 (16비트 진폭)
+  noise_factor: 3.0       # 배경 소음 크기의 몇 배부터 말소리로 볼지
+  min_speech_ms: 80       # 이보다 짧은 소리는 잡음으로 버린다
+  merge_gap_ms: 120       # 이보다 짧은 끊김은 한 덩어리로 합친다 (자음 사이 무음 등)
+
+metrics:
+  pause_ms: 500           # 말 도중 이 이상 멈추면 '뜸들임'으로 센다
+  fillers: [어, 음, 으음, 어어, 에, 아, 그, 저]   # 단독 토큰일 때만 군말 후보로 센다
+  flags:                  # 연구자용 표시. 사용자에게 보이지 않는다 (P6)
+    slow_response_ms: 3000
+    long_pause_ms: 1500
+    slow_rate_syllables_per_sec: 2.0
+
+recognition:
+  min_confidence: 0.4     # 신뢰도를 주는 STT에서만 적용. 이 미만이면 다시 말하게 한다
+
+whisper:                  # 로컬 Whisper 후처리 (모델 크기·장치는 환경 변수 WHISPER_MODEL 등)
+  initial_prompt: ""      # 어휘 힌트(예: 자주 나오는 낱말). 시나리오 내용은 넣지 않는다
+  max_no_speech_prob: 0.6 # 무음일 확률이 이보다 높고
+  min_avg_logprob: -1.0   # 확신이 이보다 낮은 조각은 환각으로 보고 버린다
+
+limits:
+  max_audio_bytes: 10000000   # 이보다 큰 녹음은 받지 않는다
+  max_tts_chars: 200          # NPC 대사는 60자 이내(안전장치)라 넉넉한 상한
