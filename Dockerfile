@@ -13,8 +13,9 @@ COPY config ./config
 COPY prompts ./prompts
 COPY scenarios ./scenarios
 COPY tools ./tools
+# VOICE_LAB(개발용 시험 화면)은 이미지에 넣지 않는다 — 인터넷에 열리면 안 된다
 ENV PATH="/app/.venv/bin:$PATH" DATABASE_URL=sqlite:////data/majuchim.db \
-    VOICE_LAB=1 VOICE_STT_PROVIDER=google VOICE_TTS_PROVIDER=gtts \
+    VOICE_STT_PROVIDER=google VOICE_TTS_PROVIDER=gtts \
     GOOGLE_APPLICATION_CREDENTIALS=/secrets/key.json VOICE_TTS_CACHE_DIR=/data/tts
 EXPOSE 9021
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "9021", "--workers", "1"]
