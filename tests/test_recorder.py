@@ -383,3 +383,13 @@ def test_sqlite_file_with_old_integer_time_columns_is_fine(tmp_path):
     )
     eng.turn(s.session_id, "등본", ts)
     assert rows(db)[0].client_npc_output_end == 1_764_480_000_000
+
+
+def test_migration_file_fixes_every_narrow_column():
+    # 엔진이 멈추며 가리키는 파일이 있고, 앱 시각 칸 둘을 모두 BIGINT로 바꾸며, 표가 없어도 돈다
+    sql = pathlib.Path(
+        "migrations/2026-11-30_turn_event_client_ts_bigint.sql"
+    ).read_text(encoding="utf-8")
+    assert "ALTER TABLE IF EXISTS public.turn_event" in sql
+    for col in ("client_npc_output_end", "client_user_input_start"):
+        assert f"ALTER COLUMN {col} TYPE BIGINT" in sql
