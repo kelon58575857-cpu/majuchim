@@ -1,12 +1,11 @@
 """서버 API — 얇은 층 (plan.md P4, 4-2): 요청 확인 → 엔진 호출 → 결과 반환."""
 
-import os
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, StrictInt
 
+from api.cors import add_cors
 from api.voice import router as voice_router
 from engine import build_engine
 from engine.contract import (
@@ -20,17 +19,7 @@ from engine.contract import (
 )
 
 app = FastAPI(title="마주침")
-
-# 웹 앱이 다른 주소에서 열릴 때만 CORS를 켠다. CORS_ORIGINS="http://localhost:8081,https://..." (쉼표 구분, 기본은 꺼짐)
-_cors = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
-if _cors:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=_cors,
-        allow_methods=["GET", "POST"],
-        allow_headers=["*"],
-        expose_headers=["x-synth-ms"],
-    )
+add_cors(app)  # CORS_ORIGINS가 있을 때만 켜진다
 app.include_router(voice_router)
 engine = build_engine()  # 서버는 워커 1개로 실행한다 (세션이 메모리에 있음, 4-1)
 
