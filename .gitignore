@@ -1,6 +1,8 @@
 # 비밀 정보 — 절대 올리지 않음 (예시 파일은 올림)
 .env
 app/.env
+key.json
+deploy/.env
 
 # 개인용 AI 안내문
 CLAUDE.local.md
