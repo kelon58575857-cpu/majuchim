@@ -8,6 +8,7 @@ import logging
 import os
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 from sqlalchemy import JSON, Column, DateTime
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, Session, SQLModel, create_engine
@@ -61,8 +62,43 @@ def make_voice_db(url: str | None = None):
         if url in ("sqlite://", "sqlite:///:memory:"):
             kwargs["poolclass"] = StaticPool
     db = create_engine(url, **kwargs)
+    _check_voice_table(db)
     SQLModel.metadata.create_all(db, tables=[VoiceEvent.__table__])
     return db
+
+
+class OutdatedVoiceTable(RuntimeError):
+    """voice_event 표에 칸이 빠져 있는데 표를 옮겨 보관할 수 없을 때 (서버 DB)."""
+
+
+def _check_voice_table(db) -> None:
+    """예전 모양의 voice_event 표가 있으면 칸이 빠진 채로 시작하지 않는다.
+
+    create_all은 이미 있는 표에 새 칸을 붙이지 않아서, 그대로 두면 저장이 매번 실패해 기록이 0줄이 된다.
+    대화 기록(turn_event 등)과 **같은 DB 파일**을 쓰므로 engine/db.py처럼 파일 전체를 옮기지 않고,
+    voice_event 표만 이름을 바꿔 보관한 뒤 새로 만든다 (지우지 않는다). 서버 DB는 표를 옮기지 않고 멈춘다.
+    """
+    inspector = sa.inspect(db)
+    if not inspector.has_table(VoiceEvent.__tablename__):
+        return
+    have = {c["name"] for c in inspector.get_columns(VoiceEvent.__tablename__)}
+    missing = [c.name for c in VoiceEvent.__table__.columns if c.name not in have]
+    if not missing:
+        return
+    if db.dialect.name != "sqlite":
+        raise OutdatedVoiceTable(
+            f"voice_event 표에 칸이 없다: {', '.join(missing)}. 예전 구조의 표다."
+            " 서버 DB는 자동으로 옮기지 않는다 (기록 구조 변경은 plan.md 8장 절차)."
+        )
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d%H%M%S")
+    old = f"voice_event_old_{stamp}"
+    with db.begin() as conn:
+        conn.execute(sa.text(f"ALTER TABLE voice_event RENAME TO {old}"))
+    logger.warning(
+        "예전 구조의 voice_event 표(빠진 칸: %s)를 %s로 옮겨 보관하고 새로 만든다",
+        ", ".join(missing),
+        old,
+    )
 
 
 class VoiceRecorder:
