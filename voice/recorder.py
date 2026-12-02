@@ -51,7 +51,11 @@ class VoiceEvent(SQLModel, table=True):
 
 def make_voice_db(url: str | None = None):
     url = url or os.environ.get("DATABASE_URL") or DEFAULT_DATABASE_URL
-    kwargs: dict = {"json_serializer": lambda obj: json.dumps(obj, ensure_ascii=False)}
+    kwargs: dict = {
+        "json_serializer": lambda obj: json.dumps(obj, ensure_ascii=False),
+        # 저장 오류 메시지에 이용자 발화 같은 값을 싣지 않는다 (오류는 로그에 남는다)
+        "hide_parameters": True,
+    }
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
         if url in ("sqlite://", "sqlite:///:memory:"):
