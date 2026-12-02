@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.143.0",
+    "httpx>=0.28.1",  # voice/soundmind_stt.py가 항상 가져온다 (dev에만 두면 --no-dev 설치에서 서버가 안 뜬다)
     "kiwipiepy>=0.24.0",
     "pydantic>=2.13.5",
     "pyyaml",
@@ -16,7 +17,10 @@ voice = [
     "faster-whisper>=1.2.1",
     "av>=15,<17",  # av 19에서는 faster-whisper 1.2.1이 실패한다 (metadata_errors 인자 제거)
 ]
-
+cloud = [
+    "google-cloud-speech>=2.27",  # 선택: Google STT (VOICE_STT_PROVIDER=google). 팀 서버처럼 Whisper를 못 돌리는 곳용
+    "gTTS>=2.5",  # 선택: 키 없는 TTS (VOICE_TTS_PROVIDER=gtts)
+]
 audio = [
     "numpy>=2",
     "noisereduce>=3.0",  # 선택: STT 앞 잡음제거(VOICE_DENOISE=nr)와 tools/noise_eval.py
@@ -24,7 +28,6 @@ audio = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
 ]
