@@ -1,7 +1,7 @@
 """LLM 호출 — 외부 LLM은 이 파일 한 곳에서만 부른다 (plan.md 5-1).
 
 제공사는 환경 변수로 고른다 (12장 Q1은 미결정이라 기본값을 두지 않는다).
-    LLM_PROVIDER = anthropic | openai
+    LLM_PROVIDER = anthropic | openai | gemini
     LLM_MODEL    = 사용할 모델 이름 (필수)
     LLM_API_KEY  = API 키 (필수, 코드나 로그에 남기지 않는다)
     LLM_BASE_URL = (선택) 호출 주소를 바꿀 때. 로컬 시험용 가짜 서버 등
@@ -24,7 +24,12 @@ logger = logging.getLogger(__name__)
 
 _ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 _OPENAI_URL = "https://api.openai.com/v1/chat/completions"
-_MAX_TOKENS = 200  # 직원 대사는 60자 이하라서 충분하다
+# 답은 60자 이하지만, 추론(thinking)을 하는 모델은 추론에 토큰을 먼저 써서 200이면 답이 비는 경우가 있었다
+# (claude-haiku-5-5, max_tokens로 끊겨 text 블록 없음). 상한일 뿐이라 요금은 실제 사용량만큼 나온다.
+_MAX_TOKENS = 1024
+_GEMINI_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+)
 _POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="llm")
 
 
@@ -127,6 +132,31 @@ class OpenAIClient(_HttpClient):
         return body["choices"][0]["message"]["content"]
 
 
+class GeminiClient(_HttpClient):
+    def _request(self, prompt: str) -> urllib.request.Request:
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "maxOutputTokens": _MAX_TOKENS,
+                # 추론을 최소로 둔다. 한 줄 대사에 깊은 추론은 필요 없고, 2.5초 제한 안에 들어와야 한다
+                "thinkingConfig": {"thinkingLevel": "minimal"},
+            },
+        }
+        return urllib.request.Request(
+            self._url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "content-type": "application/json",
+                "x-goog-api-key": self._api_key,  # 키를 주소에 넣지 않는다
+            },
+            method="POST",
+        )
+
+    def _parse(self, body: dict) -> str:
+        parts = body["candidates"][0]["content"]["parts"]
+        return "".join(p["text"] for p in parts if not p.get("thought") and "text" in p)
+
+
 def build_llm_client() -> LLMClient | None:
     """환경 변수로 클라이언트를 만든다. 설정이 부족하면 None (항상 미리 쓴 대사)."""
     provider = (os.environ.get("LLM_PROVIDER") or "").strip().lower()
@@ -139,5 +169,7 @@ def build_llm_client() -> LLMClient | None:
         return AnthropicClient(model, key, base_url or _ANTHROPIC_URL)
     if provider == "openai":
         return OpenAIClient(model, key, base_url or _OPENAI_URL)
+    if provider == "gemini":
+        return GeminiClient(model, key, base_url or _GEMINI_URL.format(model=model))
     logger.warning("알 수 없는 LLM_PROVIDER '%s' — 미리 쓴 대사만 쓴다", provider)
     return None

@@ -672,7 +672,7 @@ slots:                                        # 정답으로 인정할 표현 �
 | 형태소 분석 | kiwipiepy |
 | DB | SQLModel + SQLite (1차) → **12월 1주 Supabase(Postgres) 전환**. 테스트는 항상 SQLite 메모리 DB |
 | DB 드라이버 | psycopg (Supabase 전환 시 추가) |
-| LLM | Claude 또는 GPT — **미정**. `engine/npc/llm_client.py` 한 곳에서만 호출 |
+| LLM | Claude · GPT · Gemini 중 — **미정** (Gemini `gemini-3.6-flash`는 수업 공유 키로 시험함, Q1). `engine/npc/llm_client.py` 한 곳에서만 호출 |
 | 테스트 · 코드 품질 | pytest, ruff |
 | 앱 | React Native + Expo + TypeScript |
 | 화면 시안 | Figma, v0.dev |
@@ -710,6 +710,8 @@ majuchim/
 ├─ prompts/
 │  ├─ npc_v1.txt                 # AI 대사 프롬프트 (v1.4까지)   [예원]
 │  └─ npc_v2.txt                 # AI 대사 프롬프트 — 창구 말투  [예원]
+├─ migrations/                   # 운영 DB에 한 번 실행하는 SQL (7-4 DB 규칙 1 예외) [성욱]
+│  └─ 2026-11-30_turn_event_client_ts_bigint.sql   # 앱 시각 칸 BIGINT로
 ├─ data/
 │  └─ golden/
 │     └─ community_center_certificate.csv   # 채점 연습 데이터 [성욱]
@@ -949,13 +951,14 @@ uv run ruff check . && uv run ruff format .
 
 **DB 규칙 — 12월 Supabase 전환을 쉽게 하기 위해 지금부터 지킨다**
 1. DB는 **SQLModel로만** 접근한다. 직접 SQL 문자열을 쓰지 않는다.
+   - 예외: 운영 DB(Supabase)의 칸 종류를 바꾸는 것처럼 **사람이 한 번 실행하는 SQL**은 `migrations/`에 파일로만 둔다. 여러 번 실행해도 안전하게 쓰고, 언제 · 어디서 · 왜 실행하는지를 파일 맨 위에 적는다. 엔진 코드에서 부르지 않는다.
 2. 시간은 **UTC, 시간대 포함**으로 저장한다 (`DateTime(timezone=True)`).
 3. JSON 칸은 **저장하고 읽기만** 한다. JSON 안의 값으로 DB 검색을 하지 않는다.
 4. 중요한 데이터(시나리오, 채점 연습 데이터)는 **저장소 파일**에 둔다. DB에는 버려도 되는 기록만 쌓는다.
 5. 기록 구조를 바꿀 때 "DB 파일 지우고 다시 만들기"로 해결하지 않는다. 8장 절차를 거친다.
    - 로컬 SQLite 파일이 예전 구조면 지우지 않고 **보관용 파일(`이름.시각.old.db`)로 옮긴 뒤 새로 만든다.** 엔진이 시작할 때 자동으로 한다 (`engine/db.py`). 보관용 파일도 `*.db`라 커밋되지 않는다.
    - 서버 DB(Supabase)는 파일이 아니라 옮길 수 없으므로 엔진이 시작하지 않고 멈춘다 (`OutdatedDatabase`). 칸을 바꾸는 일은 8장 절차로 한다.
-   - **Supabase로 바꾸기 전에 확인한다.** 11월 리허설 때 만든 `turn_event` 표가 남아 있으면 앱 시각 칸이 INTEGER(약 21억까지)일 수 있다. 칸 이름은 다 있어도 앱 기록이 저장될 때마다 실패하므로, 엔진은 칸 종류도 보고 시작하지 않은 채 고칠 문장을 알려 준다. 표가 남아 있으면 한 번 실행한다: `ALTER TABLE turn_event ALTER COLUMN client_npc_output_end TYPE BIGINT, ALTER COLUMN client_user_input_start TYPE BIGINT;` (표가 없으면 할 일 없음)
+   - **Supabase로 바꾸기 전에 확인한다.** 11월 리허설 때 만든 `turn_event` 표가 남아 있으면 앱 시각 칸이 INTEGER(약 21억까지)일 수 있다. 칸 이름은 다 있어도 앱 기록이 저장될 때마다 실패하므로, 엔진은 칸 종류도 보고 시작하지 않은 채 고칠 문장을 알려 준다. Supabase SQL Editor에서 `migrations/2026-11-30_turn_event_client_ts_bigint.sql`을 개발용 · 시범용 프로젝트에 한 번씩 실행한다. 칸 종류를 확인하고 `ALTER TABLE turn_event ALTER COLUMN client_npc_output_end TYPE BIGINT, ALTER COLUMN client_user_input_start TYPE BIGINT;`를 실행한 뒤 다시 확인하는 파일이다. 표가 없거나 이미 BIGINT여도 그대로 실행해도 된다
 
 **테스트 DB**: `tests/conftest.py`에서 SQLite 메모리 DB를 쓴다. FastAPI 테스트는 여러 스레드가 같은 DB를 봐야 하므로 연결을 하나로 고정한다.
 
@@ -1255,7 +1258,7 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 
 | # | 미결정 사항 | 현재 임시값 | 결정 시점 | 결정자 |
 |---|---|---|---|---|
-| Q1 | LLM 제공사 · 모델 | 없음 (키 없으면 미리 쓴 대사) | 기술 시험 후 (10월 3주) | 예원 · 성욱 |
+| Q1 | LLM 제공사 · 모델 | 없음 (키 없으면 미리 쓴 대사). 후보: Claude(`claude-haiku-5-5`), Gemini(`gemini-3.6-flash`, 수업 공유 키로 시험) | 기술 시험 후 (10월 3주) | 예원 · 성욱 |
 | Q2 | AI 대사를 매 턴 생성 / 장면별 미리 생성 · 검수 / 혼합 | 매 턴 생성 | 설계 검토회 (11월 1주) | 예원 · 성욱 |
 | Q3 | 첫 연습 뒤 추천 힌트 단계 · 고르는 화면 위치 (v1.5에서 바뀜 — 전에는 자동 페이딩 기준) | 빈칸 문장 · 결과 화면 | 12월 중간발표 전 | 성욱 · 가연 |
 | Q4 | "통과" 기준 | 꼭 말해야 할 정보 전부 | 11월 1주 | 성욱 · 예원 |
@@ -1352,4 +1355,4 @@ AI 어시스턴트는 아래를 결정된 것처럼 가정하지 않는다. `임
 | v1.3 | 2026-10-07 | **약속 v0 확정** (ADR-001). 엔진 함수 약속에 `list_scenarios()` · `ScenarioInfo` 추가 (`_` 시작 파일 목록 제외, `scenario_id` 오름차순). `client_ts`를 `ClientTimestamps` 모델로 (모르는 키 · 소수 · 문자열은 422, 앱은 `Date.now()`). `StartResult` · `TurnResult`에 `used_fallback` 추가 (화면 표시 안 함). 빈 발화는 엔진에서 실패로 처리. 4-1 코드를 ruff 포맷 모양으로 정리. 용어 2개 추가 | 성욱 (승인: 예원, 확인: 가연) |
 | v1.4 | 2026-11-25 | **힌트 페이딩 — 약속 v0.1** (ADR-003). 처음부터 모범 문장, 같은 질문 2번 연속 통과 시 힌트 단계 −1, 실패 시 +1 (`임시`, Q3) — 모범 문장 → 핵심 단어 → 없음. 단계를 질문(장면 의도)마다 따로 두고 참여자 · 시나리오 · 질문별로 저장해 이어감 (4-8 `hint_progress` 신설). 주민센터 · `_dummy` `hints` 앞 항목을 핵심 단어로 (문구 `임시`). `StartResult.hint` 추가, `TurnResult.hint` 뜻 변경, `turn_event.hint_level` 뜻 변경(답할 때 보고 있던 단계). 범위 밖 '개인별 난이도 자동 조정'에 힌트 단계 예외 명시. D17 추가, Q3 갱신, Q11 추가, 용어 5개 추가 | 성욱 제안 (승인: 예원, 확인: 가연 — 소논문 발표 때 합의) |
 | v1.5 | 2026-11-26 | **창구 말투 · 다시 묻기 · 힌트 단계 고르기 · 돌발질문 묶음 — 약속 v0.2** (ADR-004). 직원은 창구 말투로 먼저 묻고(`npc_v2`), 되묻기("뭐라고요?" · "네?" · 말 없음)는 실패가 아니라 쉬운 말로 다시 말함. 실패하면 같은 말 → 다른 표현 → 쉬운 말, 통과 못 한 턴 4번이면 정리하고 다음 (`임시`, Q12). 결과 넷(`outcome`). 양자택일 질문은 바꿔 말해도 모양 유지(`form: choice`, 안전장치 검사 2개 추가). 힌트 단계에 빈칸 문장 추가, 첫 연습은 모범 문장 · 그 뒤로는 이용자가 고른 단계로 고정 (`hint_choice`, 4-8 `hint_progress` → `hint_choice`). 돌발질문에 고정 `id` · `probe`, `policy: seeded_sample` + `count`, seed 기록(`StartResult.seed`, `session_seed`), 평가 회기(`mode`). 시나리오 양식 규칙 9개로, 4-6 칸 7개 추가, 4-7 `curveball_id`, 2-3 기준 2 · 3 · 5 · 9와 2-2 재현성을 seed 기준으로, 2-4 · 범위 밖 · P3 · 6-6 · 7-5 · 9-3 · 5-2 갱신. D10 · D17 변경, D18~D20 추가, Q3 변경, Q11 갱신, Q12~Q14 추가, 용어 16개 추가 · 갱신. **검수 반영 (2026-11-30)**: 2-3의 1차 판정 기준은 판정 때 글로 되돌리고 'v1.5 동작 기준'을 따로 둠. 양자택일 질문에서 질문 낱말을 따라 하며 되묻는 말은 되묻기, 부탁 · 허락 구하기는 물음표로 끝나도 통과(4-4 정답 판정 규칙 6). 질문 모양 검사는 물음표로 끝나는 마지막 문장으로(4-3 규칙 8 · 4-5). 4-6에 `prior_tries` 추가(v1.5에서 더한 칸은 모두 8개), `npc_style` · `retry_step` 뜻 풀이, 통과 읽는 법 4가지. seed 상한 2147483647 · 틀린 타입은 `ValueError`(4-1 · 4-4). 같은 말 · 정리하는 말의 `used_fallback`(4-4 한 턴 처리 9번). P7 예시 · 1장 · 6-4 · 6-5 · 7-5 고침, Q14 보충, Q15 추가, 용어 1개 추가 · 1개 갱신 | 성욱 제안 (승인: 예원 대기, 확인: 가연 대기) |
-| v1.5.1 | 2026-11-30 | **저장소 점검 반영** (약속 변경 없음). 실행 명령에 `--env-file .env` (5-3, 전에는 `.env`를 아무도 읽지 않아 LLM 키를 넣어도 미리 쓴 대사만 나옴), 쓰지 않는 `LLM_TIMEOUT_SECONDS` 삭제 (7-6). 예전 구조의 로컬 DB 파일은 보관용 파일로 옮기고 새로 만듦, 서버 DB는 멈춤 (5-3, 7-4 DB 규칙 5). 적합성 테스트 3종 · CI · 채점 연습 데이터(판정 칸은 비움) 추가. **검수 반영**: 서버 DB는 칸 종류도 확인(앱 시각 칸이 INTEGER면 ALTER 문을 알려 주고 멈춤, 7-4 DB 규칙 5 · 6-5), 예전 DB 파일을 다른 프로그램이 쓰고 있으면 알아보기 쉬운 오류로 멈춤, LLM 전체 시간 초과도 `LLMError`(Windows에서만 테스트가 실패하던 문제) | 성욱 (리뷰: 예원 · 가연 대기) |
+| v1.5.1 | 2026-11-30 | **저장소 점검 반영** (약속 변경 없음). 실행 명령에 `--env-file .env` (5-3, 전에는 `.env`를 아무도 읽지 않아 LLM 키를 넣어도 미리 쓴 대사만 나옴), 쓰지 않는 `LLM_TIMEOUT_SECONDS` 삭제 (7-6). 예전 구조의 로컬 DB 파일은 보관용 파일로 옮기고 새로 만듦, 서버 DB는 멈춤 (5-3, 7-4 DB 규칙 5). 적합성 테스트 3종 · CI · 채점 연습 데이터(판정 칸은 비움) 추가. **검수 반영**: 서버 DB는 칸 종류도 확인(앱 시각 칸이 INTEGER면 ALTER 문을 알려 주고 멈춤, 7-4 DB 규칙 5 · 6-5), 예전 DB 파일을 다른 프로그램이 쓰고 있으면 알아보기 쉬운 오류로 멈춤, LLM 전체 시간 초과도 `LLMError`(Windows에서만 테스트가 실패하던 문제). 칸 종류를 바꾸는 SQL을 `migrations/`에 둠 (5-2, 7-4 DB 규칙 1 예외 · 5) | 성욱 (리뷰: 예원 · 가연 대기) |

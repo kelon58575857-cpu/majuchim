@@ -120,6 +120,7 @@ def make_engine(url: str | None = None):
             + ", ".join(f"{t}.{c}" for t, c in narrow)
             + "). 이대로면 앱 기록이 저장될 때마다 실패한다. 한 번 실행하라: "
             + fixes
+            + " (파일로는 migrations/ 폴더, plan.md 7-4 DB 규칙 5)"
         )
     if missing:
         engine.dispose()  # 파일을 옮기기 전에 연결을 닫는다
