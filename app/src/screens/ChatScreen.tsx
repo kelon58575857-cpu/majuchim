@@ -32,7 +32,8 @@ import { FontsReadyContext, colors, fontFamilyFor, fontSize, size, spacing } fro
 import { createRecorder, recorderSupported } from '../voice/recorder';
 import type { Recorder } from '../voice/recorder';
 import { playBlob } from '../voice/player';
-import type { Playback } from '../voice/player';
+import { createSpeaker } from '../voice/speaker';
+import type { Speaker } from '../voice/speaker';
 
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
@@ -94,7 +95,6 @@ export default function ChatScreen({
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const recorderRef = useRef<Recorder | null>(null);
   const recordStartRef = useRef<number | null>(null);
-  const playbackRef = useRef<Playback | null>(null);
   const speakerOnRef = useRef(true);
 
   // [뒤로]와 기기 뒤로 버튼: 확인 후 시나리오 선택으로 (세션은 버린다 — 임시, doc-gap 1번)
@@ -114,27 +114,25 @@ export default function ChatScreen({
   }, [confirmBack]);
 
   // 직원 말을 목소리로 읽어 준다. 실패해도 글자는 이미 화면에 있으므로 조용히 넘어간다.
-  async function speak(text: string) {
-    if (!voiceApi || !recorderSupported || !speakerOnRef.current) return;
-    try {
-      const audio = await voiceApi.synthesize(text);
-      if (!speakerOnRef.current) return;
-      playbackRef.current?.stop();
-      const playback = playBlob(audio);
-      playbackRef.current = playback;
-      await playback.done;
-      if (playbackRef.current === playback) {
-        playbackRef.current = null;
+  // 합성이 늦게 돌아온 옛 대사가 새 대사를 끊지 않도록 순서는 speaker가 맡는다 (voice/speaker.ts).
+  const speakerRef = useRef<Speaker | null>(null);
+  if (speakerRef.current === null) {
+    speakerRef.current = createSpeaker({
+      synthesize: (text) => voiceApi!.synthesize(text),
+      play: playBlob,
+      enabled: () => !!voiceApi && recorderSupported && speakerOnRef.current,
+      onPlaybackEnd: () => {
         npcEndRef.current = Date.now(); // 목소리가 끝난 시각이 다음 턴의 npc_output_end
-      }
-    } catch {
-      // 소리 없이 글자로만 이어간다
-    }
+      },
+    });
+  }
+
+  function speak(text: string) {
+    void speakerRef.current?.speak(text);
   }
 
   function stopSpeaking() {
-    playbackRef.current?.stop();
-    playbackRef.current = null;
+    speakerRef.current?.stop();
   }
 
   function toggleSpeaker() {
@@ -145,7 +143,7 @@ export default function ChatScreen({
   }
 
   useEffect(() => {
-    void speak(firstNpcText); // 화면에 들어온 직후 첫 말
+    speak(firstNpcText); // 화면에 들어온 직후 첫 말
     return () => {
       recorderRef.current?.cancel();
       stopSpeaking();
@@ -212,7 +210,7 @@ export default function ChatScreen({
       const started = await api.createSession({ scenario_id: scenarioId, hint_choice: hintChoice });
       setSid(started.session_id);
       setMessages([newMessage('npc', started.npc_text)]);
-      void speak(started.npc_text);
+      speak(started.npc_text);
       setHint(started.hint);
       setFinished(false);
       pendingRef.current = null;
@@ -238,7 +236,7 @@ export default function ChatScreen({
       pendingRef.current = null;
       setMessages((prev) => [...prev, newMessage('npc', res.npc_text)]);
       npcEndRef.current = Date.now(); // 다음 턴의 npc_output_end (목소리가 나오면 끝난 시각으로 다시 갱신)
-      void speak(res.npc_text);
+      speak(res.npc_text);
       inputStartRef.current = null; // 턴마다 새로 잰다
       setHint(res.hint);
       if (res.hint !== null) setHintPulse((n) => n + 1);
