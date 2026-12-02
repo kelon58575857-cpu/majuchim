@@ -14,7 +14,7 @@ client = TestClient(app)
 
 
 def test_api_transcribe_and_synthesize(monkeypatch):
-    monkeypatch.setattr(api_voice.voice, "_stt", FakeStt(["등본이요"]))
+    monkeypatch.setattr(api_voice.get_voice(), "_stt", FakeStt(["등본이요"]))
     r = client.post(
         "/voice/transcribe?session_id=s1&npc_output_end=1000&record_start=1500",
         content=SPEECH,
@@ -56,3 +56,37 @@ def test_lab_page_is_dev_only(monkeypatch):
     assert r.status_code == 200 and "음성 엔진 시험 화면" in r.text
     assert "/voice/transcribe" in r.text and "/voice/synthesize" in r.text
     assert "innerHTML" not in r.text  # 서버가 준 글자를 HTML로 넣지 않는다
+
+
+def test_bad_voice_config_only_turns_off_voice_routes(monkeypatch):
+    """음성 설정이 잘못돼도 글자 대화(/health · /scenarios)는 그대로, 음성 경로만 503."""
+    monkeypatch.setattr(api_voice, "_engine", None)
+    monkeypatch.setenv("VOICE_STT_PROVIDER", "nope")
+    r = client.post("/voice/transcribe", content=SPEECH)
+    assert (r.status_code, r.json()) == (503, {"detail": "voice_unavailable"})
+    r = client.post("/voice/synthesize", json={"text": "네"})
+    assert (r.status_code, r.json()) == (503, {"detail": "voice_unavailable"})
+    assert client.get("/health").status_code == 200
+    assert client.get("/scenarios").status_code == 200
+    monkeypatch.delenv("VOICE_STT_PROVIDER")  # 고치면 다시 켜지 않아도 된다
+    assert client.post("/voice/synthesize", json={"text": "네"}).status_code == 200
+
+
+def test_server_starts_even_with_bad_voice_config():
+    """가져오기만 해도 음성 엔진을 만들지 않는다: 잘못된 설정으로도 api.main이 켜진다."""
+    import os
+    import subprocess
+    import sys
+
+    env = {
+        **os.environ,
+        "VOICE_STT_PROVIDER": "nope",
+        "DATABASE_URL": "sqlite://",
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", "import api.main"],
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr.decode()[-500:]

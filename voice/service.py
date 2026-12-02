@@ -108,10 +108,13 @@ class VoiceEngine:
             metrics_error = str(e)  # 지표만 비고, 대화는 계속된다
 
         action, reason = "send", None
-        if metrics is not None and not metrics.voiced:
-            text, reason = "", "silence"
-        elif not text:
-            action, reason = "retry", "empty_transcript"
+        # STT가 글자를 돌려줬으면 그것이 먼저다. 작게 말한 대답을 측정이 '무음'이라고 해서 버리지 않는다.
+        # (무음에서 나오는 환각 문장은 STT 쪽에서 거른다: whisper의 no_speech 처리)
+        if not text:
+            if metrics is not None and not metrics.voiced:
+                reason = "silence"  # 아무 소리도 없었다: 빈 발화로 보낸다 (4-4 빈 발화)
+            else:
+                action, reason = "retry", "empty_transcript"
         elif (
             transcript.confidence is not None
             and transcript.confidence < self._cfg.recognition.min_confidence

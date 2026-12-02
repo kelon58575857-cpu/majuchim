@@ -1,6 +1,7 @@
 """WAV(16비트 PCM · 32비트 float)에서 말소리 구간을 찾는다. 표준 라이브러리만 사용."""
 
 import array
+import math
 import struct
 import sys
 from dataclasses import dataclass
@@ -76,6 +77,12 @@ def read_wav(data: bytes) -> tuple[list[int], int]:
         samples.byteswap()
     values = samples[::channels]
     if tag == _FLOAT:
+        if not all(
+            math.isfinite(x) for x in values
+        ):  # NaN · 무한대는 정수로 바꿀 수 없다
+            raise UnsupportedAudio(
+                "WAV를 읽을 수 없습니다: 샘플에 NaN 또는 무한대가 있습니다"
+            )
         return [max(-32768, min(32767, int(x * 32767))) for x in values], rate
     return list(values), rate
 
