@@ -137,3 +137,13 @@ def test_measure_silence_and_bad_audio():
     assert not m.voiced and m.flags == ["no_speech"]
     with pytest.raises(UnsupportedAudio):
         measure(b"not a wav", "", AUDIO, METRICS)
+
+
+def test_float_wav_with_nan_or_inf_is_unsupported_audio():
+    """NaN · 무한대가 든 float WAV는 500이 아니라 UnsupportedAudio가 된다."""
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        payload = array.array("f", [0.1, bad, 0.2]).tobytes()
+        with pytest.raises(UnsupportedAudio):
+            read_wav(_wav(3, 1, 16000, 32, payload))
+        with pytest.raises(UnsupportedAudio):
+            measure(_wav(3, 1, 16000, 32, payload), "", AUDIO, METRICS)

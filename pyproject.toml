@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.143.0",
+    "httpx>=0.28.1",  # voice/soundmind_stt.py가 항상 가져온다 (dev에만 두면 --no-dev 설치에서 서버가 안 뜬다)
     "kiwipiepy>=0.24.0",
     "pydantic>=2.13.5",
     "pyyaml",
@@ -27,7 +28,6 @@ audio = [
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
 ]
