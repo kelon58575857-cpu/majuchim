@@ -66,9 +66,18 @@ def test_flags_are_for_researchers():
 
 
 def test_silence_is_sent_as_blank_utterance():
-    h = engine(["환각 문장"]).listen(make_wav([(2000, 0)]), "audio/wav")
+    h = engine([""]).listen(make_wav([(2000, 0)]), "audio/wav")
     assert (h.action, h.text, h.reason) == ("send", "", "silence")
     assert h.metrics.flags == ["no_speech"]
+
+
+def test_quiet_answer_is_kept_when_stt_heard_it():
+    """작게 말해 측정이 '무음'이어도 STT가 글자를 돌려줬으면 버리지 않는다."""
+    quiet = make_wav([(1000, 150)])  # min_rms(300)보다 작은 소리
+    h = engine(["네"]).listen(quiet, "audio/wav")
+    assert h.metrics is not None and not h.metrics.voiced  # 측정은 무음
+    assert (h.action, h.text, h.reason) == ("send", "네", None)
+    assert h.metrics.flags == ["no_speech"]  # 연구자용 표시는 남는다
 
 
 def test_sound_but_unintelligible_asks_again():
