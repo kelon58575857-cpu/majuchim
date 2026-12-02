@@ -34,7 +34,8 @@ def test_allowed_origin_gets_preflight_and_exposed_headers():
     r = client.get("/ping", headers={"Origin": ORIGIN})
     assert r.headers["access-control-allow-origin"] == ORIGIN
     # 웹에서 소리 길이 헤더를 읽으려면 열어 둬야 한다
-    assert "x-duration-ms" in r.headers["access-control-expose-headers"]
+    exposed = r.headers["access-control-expose-headers"]
+    assert "x-duration-ms" in exposed and "x-synth-ms" in exposed
 
 
 def test_other_origin_is_not_allowed():

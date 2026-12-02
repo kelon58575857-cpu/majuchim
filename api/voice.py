@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import threading
+import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -78,6 +79,7 @@ async def transcribe(
 
 @router.post("/synthesize")
 def synthesize(req: SynthesizeRequest) -> Response:
+    t0 = time.monotonic()
     try:
         out = _voice_or_503().speak(req.text, voice=req.voice, speed=req.speed)
     except LimitExceeded:
@@ -87,7 +89,12 @@ def synthesize(req: SynthesizeRequest) -> Response:
     return Response(
         content=out.audio,
         media_type=out.mime_type,
-        headers={"x-duration-ms": str(out.duration_ms or "")},
+        headers={
+            "x-duration-ms": str(out.duration_ms or ""),
+            "x-synth-ms": str(
+                int((time.monotonic() - t0) * 1000)
+            ),  # 합성에 걸린 시간 (지연 측정용)
+        },
     )
 
 
