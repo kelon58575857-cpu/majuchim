@@ -6,7 +6,7 @@ import { RecorderError } from './recorderTypes';
 import type { Recorder } from './recorderTypes';
 
 export { RecorderError } from './recorderTypes';
-export type { Recorder, RecorderErrorCode } from './recorderTypes';
+export type { Recorder, RecorderErrorCode, RecordingSettings } from './recorderTypes';
 
 export const recorderSupported = false;
 

@@ -4,10 +4,10 @@
 // 새 라이브러리 없이 브라우저 기본 기능만 쓴다.
 
 import { RecorderError } from './recorderTypes';
-import type { Recorder } from './recorderTypes';
+import type { Recorder, RecordingSettings } from './recorderTypes';
 
 export { RecorderError } from './recorderTypes';
-export type { Recorder, RecorderErrorCode } from './recorderTypes';
+export type { Recorder, RecorderErrorCode, RecordingSettings } from './recorderTypes';
 
 export const recorderSupported =
   typeof navigator !== 'undefined' &&
@@ -15,6 +15,16 @@ export const recorderSupported =
   typeof MediaRecorder !== 'undefined';
 
 const TARGET_RATE = 16000;
+
+// 마이크 처리 설정. 서버는 소리 크기로 침묵 · 쉼 · 첫 소리 시각을 재는데, 브라우저 기본값은 자동 음량 보정 ·
+// 잡음 억제를 모두 켜서 이 값을 브라우저 · 기기마다 다르게 바꾼다. 그래서 둘은 명시해서 끈다
+// (서버에서도 잡음 제거는 기본 꺼짐: VOICE_DENOISE). 값이 실제로 적용됐는지는 settings()로 확인한다.
+// 에코 제거는 직원 목소리를 스피커로 틀 때 마이크로 되들어오는 것을 막으므로 켜 둔다 — 팀이 정할 일이다.
+const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  autoGainControl: false,
+  noiseSuppression: false,
+  echoCancellation: true,
+};
 
 function encodeWav(buf: AudioBuffer): Blob {
   const n = buf.length;
@@ -62,6 +72,7 @@ export function createRecorder(): Recorder {
   let media: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let parts: Blob[] = [];
+  let applied: RecordingSettings | null = null;
 
   const release = () => {
     stream?.getTracks().forEach((t) => t.stop());
@@ -73,11 +84,21 @@ export function createRecorder(): Recorder {
     async start() {
       if (!recorderSupported) throw new RecorderError('unavailable');
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
       } catch (e) {
         const name = (e as { name?: string }).name;
         throw new RecorderError(name === 'NotAllowedError' || name === 'SecurityError' ? 'permission' : 'unavailable');
       }
+      const t = stream.getAudioTracks()[0]?.getSettings?.();
+      applied = t
+        ? {
+            autoGainControl: t.autoGainControl,
+            noiseSuppression: t.noiseSuppression,
+            echoCancellation: t.echoCancellation,
+            sampleRate: t.sampleRate,
+            channelCount: t.channelCount,
+          }
+        : {};
       parts = [];
       media = new MediaRecorder(stream);
       media.ondataavailable = (ev) => {
@@ -100,6 +121,10 @@ export function createRecorder(): Recorder {
         };
         current.stop();
       });
+    },
+
+    settings() {
+      return applied;
     },
 
     cancel() {

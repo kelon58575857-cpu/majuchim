@@ -23,5 +23,15 @@ export interface HeardUtterance {
   alerts?: string[]; // 위기 발화 감지 신호(서버 초안). 앱은 읽지 않는다
 }
 
-// 오류 (HTTP status → detail)
-export type VoiceErrorDetail = 'audio_too_large' | 'text_too_long' | 'stt_failed' | 'tts_failed';
+// POST /voice/synthesize 선택 값
+export interface SynthesizeOptions {
+  speed?: number; // 0.25~4.0, 기본 1.0 (느리게 들려줄 때 1.0보다 작게)
+}
+
+// 오류 (HTTP status → detail). voice_unavailable(503): 서버의 음성 설정이 잘못돼 음성만 못 쓴다 (글자 대화는 된다)
+export type VoiceErrorDetail =
+  | 'audio_too_large'
+  | 'text_too_long'
+  | 'stt_failed'
+  | 'tts_failed'
+  | 'voice_unavailable';
