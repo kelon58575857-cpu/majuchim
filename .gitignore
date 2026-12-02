@@ -12,6 +12,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# 합성 음성 저장소 (재생성 가능)
+.cache/
+
 # 로컬 DB (각자 PC의 개발 기록)
 *.db
 *.sqlite3
