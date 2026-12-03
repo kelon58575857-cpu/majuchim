@@ -43,7 +43,7 @@ export default function VoiceStatus({ state }: { state: VoiceState }) {
 }
 
 const styles = StyleSheet.create({
-  status: { alignItems: 'center', gap: 4, minHeight: 52, justifyContent: 'center' },
+  status: { alignItems: 'center', gap: 4, minHeight: 28, justifyContent: 'center' },
   elapsed: { fontSize: fontSize.title, fontWeight: '800', color: colors.title },
   text: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, textAlign: 'center' },
 });

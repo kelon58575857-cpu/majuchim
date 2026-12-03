@@ -8,8 +8,8 @@
 //  - 음성(웹 전용, 서버 주소가 있을 때만): 마이크로 말하면 서버가 글자로 바꿔 평소 보내기와 같은 길로 보낸다.
 //    직원 답은 목소리로도 읽어 준다. 점수 · 신뢰도 · 위기 신호 등은 읽지도 보여주지도 않는다 (P6).
 //    잘 못 들었을 때(retry)는 사용자 잘못이 아니므로 부드러운 안내만 하고 보내지 않는다.
-//    음성을 쓸 수 있으면 큰 마이크 버튼과 상태 안내가 중심이고, 글자 입력창은 [글자로 답하기]를 누르거나
-//    마이크를 쓸 수 없을 때 나온다.
+//    음성을 쓸 수 있으면 큰 마이크 버튼과 상태 안내가 중심이다. [글자로 답하기]를 누르거나 마이크를 쓸 수
+//    없으면 마이크 대신 입력창이 나오고, [말로 답하기]로 돌아온다 (좁은 화면에서 대화가 보이게 하나만).
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -228,6 +228,12 @@ export default function ChatScreen({
     else void startRecording();
   }
 
+  function toggleText() {
+    if (startingRef.current) return; // 권한 창이 떠 있을 때 바꾸면 마이크 버튼 없이 녹음이 시작될 수 있다
+    setNotice(null);
+    setTextOpen((open) => !open);
+  }
+
   // 새 세션으로 처음부터 다시 시작한다 (session_not_found 때)
   async function restart() {
     if (busyRef.current) return;
@@ -362,6 +368,7 @@ export default function ChatScreen({
         renderItem={({ item }) => <ChatBubble who={item.who} text={item.text} />}
         ListFooterComponent={sending ? <ChatBubble who="npc" text="…" /> : undefined}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        onLayout={() => listRef.current?.scrollToEnd({ animated: false })} // 아래 영역 크기가 바뀔 때
       />
 
       {finished ? (
@@ -377,7 +384,7 @@ export default function ChatScreen({
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
-          {voiceEnabled && (
+          {voiceEnabled && !textOpen && (
             <View style={styles.voiceArea}>
               {!error && <VoiceStatus state={voiceState} />}
               <MicButton
@@ -387,6 +394,7 @@ export default function ChatScreen({
               />
             </View>
           )}
+          {textOpen && notice === 'denied' && <VoiceStatus state="denied" />}
           {showInput && (
             <View style={styles.inputRow}>
               <TextInput
@@ -412,23 +420,28 @@ export default function ChatScreen({
               </Pressable>
             </View>
           )}
-          <View style={styles.dontKnow}>
-            <PrimaryButton
-              label={DONT_KNOW_TEXT}
-              variant="secondary"
-              disabled={blocked}
-              onPress={() => send('')}
-            />
+          <View style={styles.actionRow}>
+            <View style={[styles.dontKnow, voiceEnabled && styles.dontKnowWide]}>
+              <PrimaryButton
+                label={DONT_KNOW_TEXT}
+                variant="secondary"
+                disabled={blocked}
+                onPress={() => send('')}
+              />
+            </View>
+            {voiceEnabled && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={recording || transcribing}
+                onPress={toggleText}
+                style={[styles.textToggle, (recording || transcribing) && styles.sendDisabled]}
+              >
+                <AppText style={styles.textToggleText}>
+                  {textOpen ? '말로 답하기' : '글자로 답하기'}
+                </AppText>
+              </Pressable>
+            )}
           </View>
-          {!showInput && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setTextOpen(true)}
-              style={styles.textToggle}
-            >
-              <AppText style={styles.textToggleText}>글자로 답하기</AppText>
-            </Pressable>
-          )}
         </View>
       )}
     </KeyboardAvoidingView>
@@ -480,7 +493,7 @@ const styles = StyleSheet.create({
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
   errorBox: { gap: spacing.sm, marginBottom: spacing.sm },
   errorText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
-  voiceArea: { gap: spacing.sm, marginBottom: spacing.sm },
+  voiceArea: { gap: 4, marginBottom: spacing.sm },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   input: {
     flex: 1,
@@ -505,7 +518,9 @@ const styles = StyleSheet.create({
   sendPressed: { backgroundColor: colors.primaryPressed },
   sendDisabled: { opacity: 0.5 },
   sendIcon: { fontSize: 22, color: colors.onPrimary },
-  dontKnow: { alignSelf: 'center', minWidth: 220 },
-  textToggle: { alignSelf: 'center', minHeight: 52, justifyContent: 'center' },
+  actionRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm },
+  dontKnow: { minWidth: 220 },
+  dontKnowWide: { flex: 1, minWidth: 0 },
+  textToggle: { minHeight: size.buttonHeight, justifyContent: 'center', paddingHorizontal: spacing.xs },
   textToggleText: { fontSize: fontSize.small, color: colors.textSub, textDecorationLine: 'underline' },
 });

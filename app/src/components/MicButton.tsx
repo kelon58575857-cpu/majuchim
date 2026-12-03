@@ -6,7 +6,7 @@ import AppText from './AppText';
 import Illustration from './Illustration';
 import { colors, fontSize, spacing } from '../theme';
 
-const DIAMETER = 80; // 72 이상
+const DIAMETER = 72; // 72 이상
 
 interface Props {
   recording: boolean; // 녹음 중이면 true
@@ -34,7 +34,7 @@ export default function MicButton({ recording, disabled, onPress }: Props) {
               pressed && !recording && styles.circlePressed,
             ]}
           >
-            <Illustration name="mic" size={40} />
+            <Illustration name="mic" size={36} />
           </View>
           <AppText style={styles.label}>{label}</AppText>
         </>
@@ -44,7 +44,7 @@ export default function MicButton({ recording, disabled, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: spacing.xs, alignSelf: 'center' },
+  wrap: { alignItems: 'center', gap: 4, alignSelf: 'center' },
   disabled: { opacity: 0.5 },
   circle: {
     width: DIAMETER,
