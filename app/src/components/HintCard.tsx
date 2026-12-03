@@ -8,6 +8,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import AppText from './AppText';
 import { colors, fontSize, size, spacing } from '../theme';
 import Illustration from './Illustration';
+import { glueQuote, splitHint } from '../hintFormat';
 
 interface Props {
   text: string;
@@ -17,6 +18,8 @@ interface Props {
 
 export default function HintCard({ text, pulse, style }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
+  // 서버 글자(text)는 그대로 두고, 그리기 직전에만 줄을 나눈다. 못 나누면 null → 글자 그대로
+  const parts = splitHint(text);
 
   useEffect(() => {
     Animated.sequence([
@@ -31,7 +34,18 @@ export default function HintCard({ text, pulse, style }: Props) {
         <Illustration name="bulb" size={24} />
         <AppText style={styles.title}>도움말</AppText>
       </View>
-      <AppText style={styles.text}>{text}</AppText>
+      {parts === null ? (
+        <AppText style={styles.text}>{text}</AppText>
+      ) : (
+        <>
+          {parts.lead !== null && <AppText style={styles.text}>{parts.lead}</AppText>}
+          <AppText style={styles.text}>
+            <AppText style={styles.quote}>{`'${glueQuote(parts.quote)}'`}</AppText>
+            {parts.tail}
+          </AppText>
+          {parts.note !== null && <AppText style={styles.text}>{parts.note}</AppText>}
+        </>
+      )}
     </Animated.View>
   );
 }
@@ -47,4 +61,5 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 16, fontWeight: '800', color: colors.hintAccent },
   text: { fontSize: fontSize.body, color: colors.text, lineHeight: 26 },
+  quote: { fontWeight: '800' }, // 따라 할 문장
 });
