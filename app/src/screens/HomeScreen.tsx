@@ -1,8 +1,8 @@
-// 홈 화면 (시안 1번) — 인사, 연습 화면 미리보기, "오늘 연습할 상황"(listScenarios 첫 항목), 음성 연습 카드.
+// 홈 화면 (시안 1번) — 인사, 연습 화면 미리보기, "오늘 연습할 상황"(listScenarios 첫 항목), 곧 열리는 상황.
 // 시나리오 이름은 코드에 박지 않고 api.listScenarios() 첫 항목의 title을 쓴다.
 // 사용자 이름 · 점수 · 진행률 · 학습 기록은 없다. passed · retry_count · used_fallback은 표시하지 않는다 (P6).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../api';
 import type { HintStage, ScenarioInfo, StartResult } from '../api';
 import AppText from '../components/AppText';
@@ -135,20 +135,6 @@ export default function HomeScreen({ hintChoiceFor, onStarted }: Props) {
 
       {renderTodayCard()}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="음성 연습"
-        onPress={() => Alert.alert('음성 연습은 곧 열려요', '조금만 기다려 주세요.')}
-        style={({ pressed }) => [styles.voiceCard, pressed && styles.voicePressed]}
-      >
-        <Illustration name="mic" size={36} />
-        <View style={styles.voiceText}>
-          <AppText style={styles.voiceTitle}>음성 연습</AppText>
-          <AppText style={styles.voiceSub}>곧 열려요</AppText>
-        </View>
-        <AppText style={styles.chevron}>›</AppText>
-      </Pressable>
-
       {/* 임시: 데모용 예정 목록 (comingSoon.ts). 누를 수 없는 카드라 Pressable을 쓰지 않는다. */}
       <AppText style={styles.soonTitle}>곧 열리는 상황</AppText>
       <ScrollView
@@ -227,23 +213,6 @@ const styles = StyleSheet.create({
   todayLabel: { fontSize: fontSize.small, color: colors.onPrimary, opacity: 0.85 },
   todayTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.onPrimary, marginTop: 2 },
   todayChevron: { fontSize: 34, color: colors.onPrimary },
-
-  voiceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: size.radiusCard,
-    padding: spacing.md,
-    minHeight: 80,
-  },
-  voicePressed: { backgroundColor: colors.softBlue },
-  voiceText: { flex: 1 },
-  voiceTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title },
-  voiceSub: { fontSize: fontSize.small, color: colors.textMuted },
-  chevron: { fontSize: 26, color: colors.textMuted },
 
   soonTitle: { fontSize: fontSize.body, fontWeight: '800', color: colors.title, marginTop: spacing.sm },
   soonRow: { gap: spacing.sm },

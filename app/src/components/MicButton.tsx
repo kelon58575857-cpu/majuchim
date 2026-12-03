@@ -1,51 +1,61 @@
-// 말하기 버튼 — 보내기 버튼과 같은 크기의 둥근 모서리 버튼.
-//  - 평소: 흰 바탕 + 남색 테두리 + 마이크 그림
-//  - 녹음 중: 붉은 바탕 + 멈춤 표시 (누르면 녹음이 끝나고 글자로 바뀐다)
-// 맞음·틀림·점수 표시는 두지 않는다 (P6).
-import { Pressable, StyleSheet } from 'react-native';
+// 마이크 버튼 — 한 번 누르면 녹음 시작, 다시 누르면 끝 (누르고 있는 방식 아님).
+// 동그라미 안에 마이크 그림, 아래에 글자를 함께 둔다. 전체가 한 버튼이다.
+// 색과 글꼴은 theme.ts(KRDS)와 AppText(Pretendard)를 그대로 쓴다.
+import { Pressable, StyleSheet, View } from 'react-native';
 import AppText from './AppText';
 import Illustration from './Illustration';
-import { colors, size } from '../theme';
+import { colors, fontSize, spacing } from '../theme';
+
+const DIAMETER = 80; // 72 이상
 
 interface Props {
-  recording: boolean;
-  disabled?: boolean;
+  recording: boolean; // 녹음 중이면 true
+  disabled: boolean; // 직원이 말하는 중 · 알아듣는 중
   onPress: () => void;
 }
 
-const RECORDING_COLOR = '#D12D35'; // 녹음 중 표시 (KRDS 위험 계열 빨강, 임시)
-
-export default function MicButton({ recording, disabled = false, onPress }: Props) {
+export default function MicButton({ recording, disabled, onPress }: Props) {
+  const label = recording ? '다 말했어요' : '말하기';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={recording ? '말하기 끝' : '말하기'}
+      accessibilityLabel={recording ? '녹음 끝내기' : '녹음 시작'}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        recording ? styles.recording : styles.idle,
-        pressed && styles.pressed,
-        disabled && styles.disabled,
-      ]}
+      style={[styles.wrap, disabled && styles.disabled]}
     >
-      {recording ? <AppText style={styles.stopIcon}>■</AppText> : <Illustration name="mic" size={30} />}
+      {({ pressed }) => (
+        <>
+          <View
+            style={[
+              styles.circle,
+              recording ? styles.circleRecording : styles.circleIdle,
+              pressed && !recording && styles.circlePressed,
+            ]}
+          >
+            <Illustration name="mic" size={40} />
+          </View>
+          <AppText style={styles.label}>{label}</AppText>
+        </>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: {
-    width: size.buttonHeight,
-    height: size.buttonHeight,
-    borderRadius: size.radiusControl,
+  wrap: { alignItems: 'center', gap: spacing.xs, alignSelf: 'center' },
+  disabled: { opacity: 0.5 },
+  circle: {
+    width: DIAMETER,
+    height: DIAMETER,
+    borderRadius: DIAMETER / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
   },
-  idle: { backgroundColor: colors.card, borderColor: colors.primary },
-  recording: { backgroundColor: RECORDING_COLOR, borderColor: RECORDING_COLOR },
-  pressed: { opacity: 0.8 },
-  disabled: { opacity: 0.5 },
-  stopIcon: { fontSize: 22, color: colors.onPrimary },
+  circleIdle: { backgroundColor: colors.primary },
+  circlePressed: { backgroundColor: colors.primaryPressed },
+  // 녹음 중: 흰 바탕 + 두꺼운 남색 테두리 (색만이 아니라 모양과 글자로도 구분)
+  circleRecording: { backgroundColor: colors.card, borderWidth: 4, borderColor: colors.primary },
+  label: { fontSize: fontSize.body, fontWeight: '700', color: colors.title },
 });

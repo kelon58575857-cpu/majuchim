@@ -8,9 +8,12 @@
 //  - 음성(웹 전용, 서버 주소가 있을 때만): 마이크로 말하면 서버가 글자로 바꿔 평소 보내기와 같은 길로 보낸다.
 //    직원 답은 목소리로도 읽어 준다. 점수 · 신뢰도 · 위기 신호 등은 읽지도 보여주지도 않는다 (P6).
 //    잘 못 들었을 때(retry)는 사용자 잘못이 아니므로 부드러운 안내만 하고 보내지 않는다.
+//    음성을 쓸 수 있으면 큰 마이크 버튼과 상태 안내가 중심이고, 글자 입력창은 [글자로 답하기]를 누르거나
+//    마이크를 쓸 수 없을 때 나온다.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   BackHandler,
   FlatList,
   KeyboardAvoidingView,
@@ -28,6 +31,8 @@ import type { ChatMessage } from '../components/ChatBubble';
 import HintCard from '../components/HintCard';
 import MicButton from '../components/MicButton';
 import PrimaryButton from '../components/PrimaryButton';
+import VoiceStatus from '../components/VoiceStatus';
+import type { VoiceState } from '../components/VoiceStatus';
 import { FontsReadyContext, colors, fontFamilyFor, fontSize, size, spacing } from '../theme';
 import { createRecorder, recorderSupported } from '../voice/recorder';
 import type { Recorder } from '../voice/recorder';
@@ -38,10 +43,6 @@ import type { Speaker } from '../voice/speaker';
 // 임시: 비난 없는 안내 문구 (doc-gap 7번)
 const ERROR_TEXT = '잠시 연결이 안 돼요. 다시 보내볼까요?';
 const DONT_KNOW_TEXT = '잘 모르겠어요';
-// 임시: 음성 안내 문구 (비난 없는 말투, doc-gap 7번과 같은 방식)
-const RETRY_VOICE_TEXT = '잘 못 들었어요. 다시 말씀해 주세요';
-const MIC_DENIED_TEXT = '마이크를 쓸 수 없어요. 글자로 답해 주세요';
-const VOICE_ERROR_TEXT = '소리를 글자로 바꾸지 못했어요. 다시 말씀해 주세요';
 
 interface Props {
   scenarioId: string; // session_not_found일 때 새 세션을 만들려고 필요하다
@@ -82,8 +83,10 @@ export default function ChatScreen({
   const voiceEnabled = voiceApi !== null && recorderSupported; // 서버가 없거나 웹이 아니면 마이크를 숨긴다
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<'retry' | 'denied' | null>(null);
   const [speakerOn, setSpeakerOn] = useState(true);
+  const [npcSpeaking, setNpcSpeaking] = useState(false);
+  const [textOpen, setTextOpen] = useState(false); // 음성일 때 글자 입력창을 열었는가
 
   // 값이 바뀌어도 화면을 다시 그릴 필요 없는 것들은 ref에 둔다.
   const npcEndRef = useRef<number | null>(Date.now()); // 직원 대사를 화면에 보여준 시각
@@ -96,6 +99,8 @@ export default function ChatScreen({
   const recorderRef = useRef<Recorder | null>(null);
   const recordStartRef = useRef<number | null>(null);
   const speakerOnRef = useRef(true);
+  const startingRef = useRef(false); // 녹음을 시작하는 중인가 (마이크 권한 창이 떠 있는 동안)
+  const speechSeqRef = useRef(0); // 가장 최근 직원 대사 순번
 
   // [뒤로]와 기기 뒤로 버튼: 확인 후 시나리오 선택으로 (세션은 버린다 — 임시, doc-gap 1번)
   const confirmBack = useCallback(() => {
@@ -127,11 +132,19 @@ export default function ChatScreen({
     });
   }
 
+  // speaker.speak는 재생이 끝나면 (소리를 껐으면 바로) 끝난다. 그때까지가 "직원이 말하는 중"이다.
+  // 옛 대사가 늦게 끝나도 새 대사의 상태를 풀지 않도록 순번을 본다.
   function speak(text: string) {
-    void speakerRef.current?.speak(text);
+    const mine = ++speechSeqRef.current;
+    setNpcSpeaking(true);
+    void speakerRef.current?.speak(text).finally(() => {
+      if (mine === speechSeqRef.current) setNpcSpeaking(false);
+    });
   }
 
   function stopSpeaking() {
+    speechSeqRef.current += 1;
+    setNpcSpeaking(false); // 합성을 기다리는 중이어도 바로 푼다
     speakerRef.current?.stop();
   }
 
@@ -151,16 +164,31 @@ export default function ChatScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 녹음 중에 앱이 뒤로 가면(홈 버튼 · 다른 탭) 녹음을 버린다. 서버에 보내지 않는다.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' || !recorderRef.current) return;
+      recorderRef.current.cancel();
+      recorderRef.current = null;
+      setRecording(false);
+    });
+    return () => sub.remove();
+  }, []);
+
   async function startRecording() {
-    if (!voiceEnabled || blocked || recording || transcribing) return;
+    if (!voiceEnabled || blocked || recording || transcribing || startingRef.current) return;
+    startingRef.current = true; // 두 번 눌러도 녹음기는 하나만
     setNotice(null);
     stopSpeaking(); // 직원 목소리와 내 목소리가 섞이지 않게
     const recorder = createRecorder();
     try {
       await recorder.start();
     } catch {
-      setNotice(MIC_DENIED_TEXT);
+      setNotice('denied');
+      setTextOpen(true); // 글자로 답할 수 있게
       return;
+    } finally {
+      startingRef.current = false;
     }
     recorderRef.current = recorder;
     recordStartRef.current = Date.now();
@@ -182,14 +210,14 @@ export default function ChatScreen({
         record_start: recordStart ?? undefined,
       });
       if (heard.action === 'retry') {
-        setNotice(RETRY_VOICE_TEXT); // 보내지 않는다
+        setNotice('retry'); // 보내지 않는다
         return;
       }
       inputStartRef.current = recordStart; // 말하기 시작한 시각이 user_input_start
       send(heard.text); // 빈 글자는 기존 "잘 모르겠어요" 길로 간다
     } catch (e) {
       console.warn('[voice] 음성 처리 실패', e); // 개발 중 원인 확인용 (화면에는 보이지 않는다)
-      setNotice(VOICE_ERROR_TEXT);
+      setNotice('retry');
     } finally {
       setTranscribing(false);
     }
@@ -278,6 +306,14 @@ export default function ChatScreen({
   }
 
   const blocked = sending || error || recording || transcribing;
+  const showInput = !voiceEnabled || textOpen;
+  const voiceState: VoiceState = recording
+    ? 'recording'
+    : transcribing || sending
+      ? 'hearing'
+      : npcSpeaking
+        ? 'npcSpeaking'
+        : (notice ?? 'myTurn');
 
   return (
     <KeyboardAvoidingView
@@ -341,41 +377,41 @@ export default function ChatScreen({
               <PrimaryButton label="다시 보내기" onPress={handleRetry} />
             </View>
           )}
-          {(recording || transcribing || notice !== null) && (
-            <AppText style={styles.voiceStatus}>
-              {recording ? '듣고 있어요… 다 말했으면 ■를 눌러요' : transcribing ? '글자로 바꾸는 중…' : notice}
-            </AppText>
-          )}
-          <View style={styles.inputRow}>
-            <TextInput
-              style={[styles.input, fontsReady && { fontFamily: fontFamilyFor('400') }]}
-              value={input}
-              onChangeText={handleChangeText}
-              placeholder="답 입력"
-              placeholderTextColor={colors.textMuted}
-              editable={!blocked}
-            />
-            {voiceEnabled && (
+          {voiceEnabled && (
+            <View style={styles.voiceArea}>
+              {!error && <VoiceStatus state={voiceState} />}
               <MicButton
                 recording={recording}
-                disabled={sending || error || transcribing}
+                disabled={sending || error || transcribing || (npcSpeaking && !recording)}
                 onPress={handleMicPress}
               />
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="보내기"
-              disabled={blocked}
-              onPress={() => send(input)}
-              style={({ pressed }) => [
-                styles.sendButton,
-                pressed && styles.sendPressed,
-                blocked && styles.sendDisabled,
-              ]}
-            >
-              <AppText style={styles.sendIcon}>➤</AppText>
-            </Pressable>
-          </View>
+            </View>
+          )}
+          {showInput && (
+            <View style={styles.inputRow}>
+              <TextInput
+                style={[styles.input, fontsReady && { fontFamily: fontFamilyFor('400') }]}
+                value={input}
+                onChangeText={handleChangeText}
+                placeholder="답 입력"
+                placeholderTextColor={colors.textMuted}
+                editable={!blocked}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="보내기"
+                disabled={blocked}
+                onPress={() => send(input)}
+                style={({ pressed }) => [
+                  styles.sendButton,
+                  pressed && styles.sendPressed,
+                  blocked && styles.sendDisabled,
+                ]}
+              >
+                <AppText style={styles.sendIcon}>➤</AppText>
+              </Pressable>
+            </View>
+          )}
           <View style={styles.dontKnow}>
             <PrimaryButton
               label={DONT_KNOW_TEXT}
@@ -384,6 +420,15 @@ export default function ChatScreen({
               onPress={() => send('')}
             />
           </View>
+          {!showInput && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setTextOpen(true)}
+              style={styles.textToggle}
+            >
+              <AppText style={styles.textToggleText}>글자로 답하기</AppText>
+            </Pressable>
+          )}
         </View>
       )}
     </KeyboardAvoidingView>
@@ -435,15 +480,11 @@ const styles = StyleSheet.create({
   bottom: { padding: spacing.md, paddingBottom: spacing.lg },
   errorBox: { gap: spacing.sm, marginBottom: spacing.sm },
   errorText: { fontSize: fontSize.body, color: colors.text, textAlign: 'center' },
-  voiceStatus: {
-    fontSize: fontSize.small,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
-  },
+  voiceArea: { gap: spacing.sm, marginBottom: spacing.sm },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   input: {
     flex: 1,
+    minWidth: 0, // 웹: 좁은 화면에서 입력창이 줄어들어야 보내기 버튼이 밀리지 않는다
     minHeight: size.buttonHeight,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -465,4 +506,6 @@ const styles = StyleSheet.create({
   sendDisabled: { opacity: 0.5 },
   sendIcon: { fontSize: 22, color: colors.onPrimary },
   dontKnow: { alignSelf: 'center', minWidth: 220 },
+  textToggle: { alignSelf: 'center', minHeight: 52, justifyContent: 'center' },
+  textToggleText: { fontSize: fontSize.small, color: colors.textSub, textDecorationLine: 'underline' },
 });
